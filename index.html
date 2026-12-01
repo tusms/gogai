@@ -347,7 +347,7 @@ const Fx = (() => {
   }
   function start() {
     if (run) run.stop();
-    size(); box.classList.add('on'); document.getElementById('fxText').style.opacity = 1;
+    size(); box.classList.add('on'); document.getElementById('fxText').style.opacity = 1; document.getElementById('fxText').textContent = '作成中';
     const st = { t0: performance.now(), parts: [], shots: [], fill: 0, done: false, phase: 'gather', fireAt: 0, coverAt: 0, raf: 0, onCover: null, out: false };
     const spawn = now => {
       const side = Math.random() * 4 | 0, m = 40;
@@ -365,15 +365,17 @@ const Fx = (() => {
       if (st.phase === 'gather') {
         if (now - lastSpawn > 28) { spawn(now); if (Math.random() < 0.5) spawn(now); lastSpawn = now; }
         const pulse = 1 + 0.03 * Math.sin(el / 160);
-        bigCube(cx, cy, S * (0.25 + 0.75 * st.fill) * pulse, 0.25 + 0.75 * st.fill, 1);
+        // 最初は真ん中に何もなく、キューブが届くたびに大きな立方体が育つ
+        if (st.fill > 0) bigCube(cx, cy, S * (0.12 + 0.88 * st.fill) * pulse, Math.min(1, st.fill * 1.6), 1);
+        if (el > 8000 && !st.slow) { st.slow = true; document.getElementById('fxText').innerHTML = '作成中<br><small style="font-size:12px;letter-spacing:1px">通信に時間がかかっています。そのままお待ちください</small>'; }
         st.parts = st.parts.filter(p => {
           const k = Math.min(1, (now - p.t) / p.d), e = k * k * k;   // 中心に近づくほど速く
           const x = p.x0 + (cx - p.x0) * e, y = p.y0 + (cy - p.y0) * e;
           cube(x, y, p.s * (1 - 0.5 * e), 0.4 + 0.6 * Math.min(1, k * 3), p.r + p.vr * k);
-          if (k >= 1) { st.fill = Math.min(1, st.fill + 0.022); return false; }
+          if (k >= 1) { st.fill = Math.min(1, st.fill + 0.013); return false; }
           return true;
         });
-        if (st.done && el > 2000 && st.fill > 0.6) { st.phase = 'fire'; st.fireAt = now; makeShots(cx, cy, S); document.getElementById('fxText').style.opacity = 0; }
+        if (st.done && el > 2200 && st.fill > 0.5) { st.phase = 'fire'; st.fireAt = now; makeShots(cx, cy, S); document.getElementById('fxText').style.opacity = 0; }
       } else {
         const ft = now - st.fireAt;
         // 真ん中が光り、キューブがこちらへ飛んでくる（遠く → 近く）
