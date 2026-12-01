@@ -22,6 +22,9 @@
   img.preview { width:100%; border:1px solid var(--line); margin:8px 0 4px; }
   .box { border:1px solid var(--line); border-radius:8px; padding:12px 14px; margin-top:18px; font-size:14px; }
   .hide { display:none; }
+  .howto { border:1px solid #c9d8f2; background:#f3f7fe; border-radius:10px; padding:10px 12px 12px; margin:0 0 18px; }
+  .howtoT { font-weight:bold; font-size:15px; margin:0 0 8px; }
+  .howto video { display:block; height:44vh; max-height:420px; width:auto; max-width:100%; margin:0 auto; border-radius:8px; background:#e9eef7; aspect-ratio:9/16; }
   a.dl { display:block; text-align:center; margin-top:8px; font-size:15px; }
   button.eye { width:auto; font-size:14px; font-weight:normal; padding:6px 14px; margin-top:8px; background:#fff; color:var(--blue); }
   .tip { border:1px solid #c9d8f2; background:#f3f7fe; border-radius:8px; padding:10px 12px; font-size:15px; margin:14px 0 0; }
@@ -102,6 +105,10 @@
 
   <!-- パスワードを決める -->
   <form id="vSet" class="hide">
+    <div class="howto">
+      <p class="howtoT">はじめての方へ：撮影の流れ（約40秒の動画）</p>
+      <video id="howtoV" src="howto.mp4" poster="howto.jpg" controls playsinline preload="none"></video>
+    </div>
     <p>写真を受け取るための <b>4けたのパスワード</b> を決めてください。<br>撮影のあと、このパスワードで受け取ります。</p>
     <label for="p1">パスワード（4けたの数字）</label>
     <input id="p1" type="password" inputmode="numeric" autocomplete="off" maxlength="4" pattern="[0-9]*">
