@@ -48,13 +48,32 @@
   dt { color:var(--muted); } dd { margin:0; font-weight:bold; }
   .good { color:var(--ok); } .bad { color:var(--warn); } .mid { color:#b85c00; }
   .hide { display:none !important; }
+  .opt { display:block; width:100%; text-align:left; margin:6px 0; padding:11px 12px; font-size:15px; }
+  .opt.sel { border:2px solid var(--blue); background:#eaf1fc; color:var(--blue); font-weight:bold; }
+  .opt small { display:block; font-size:11px; color:var(--orange); font-weight:bold; }
+  .bggrid { display:grid; grid-template-columns:repeat(3, 1fr); gap:6px; margin:6px 0; }
+  .bggrid button { padding:4px; font-size:11px; line-height:1.3; }
+  .bggrid button img, .bggrid .nobg { display:block; width:100%; aspect-ratio:4/3; object-fit:cover; border-radius:4px; background:#e6e8eb; margin-bottom:3px; }
+  .bggrid .nobg { display:flex; align-items:center; justify-content:center; color:var(--muted); font-size:10px; }
+  .bggrid button.sel { border:2px solid var(--blue); background:#eaf1fc; color:var(--blue); font-weight:bold; }
+  .bggrid button small { display:block; color:var(--orange); font-weight:bold; }
+  #scanOv { position:fixed; inset:0; z-index:20; background:#000; display:flex; flex-direction:column; }
+  #scanOv video { flex:1; width:100%; object-fit:cover; min-height:0; }
+  #scanOv .bar { background:#111; color:#fff; padding:12px 14px; display:flex; gap:10px; align-items:center; }
+  #scanOv .bar b { flex:1; font-size:15px; }
+  #scanFrame { position:absolute; left:50%; top:45%; width:64vmin; height:64vmin; transform:translate(-50%,-50%); border:3px solid rgba(255,255,255,.85); border-radius:14px; pointer-events:none; }
+  .shootbtn { font-size:24px !important; padding:22px !important; }
+  .okbtn { background:var(--ok) !important; border-color:var(--ok) !important; }
+  .ready { text-align:center; padding:8px 0; }
+  .ready .mark { font-size:54px; color:var(--ok); line-height:1; }
+  #dkCanvas { width:100%; border-radius:6px; border:1px solid var(--line); background:#eee; display:block; margin:6px 0; }
   .blocked { background:#fff6f5; border:2px solid var(--warn); border-radius:10px; padding:16px; font-weight:bold; color:var(--warn); line-height:1.7; }
 </style>
 </head>
 <body>
 <header>
   <h1>係用ページ <small id="who"></small><span id="net">✓</span></h1>
-  <div class="tabs"><button data-tab="slime" class="on">スライム</button><button data-tab="look">番号を調べる</button><button data-tab="lock" class="hide" id="lockTabBtn">ロック</button></div>
+  <div class="tabs hide" id="tabs"><button data-tab="shoot" class="hide">撮影</button><button data-tab="desk" class="hide">受付</button><button data-tab="slime" class="hide">スライム</button><button data-tab="look" class="hide">調べる</button><button data-tab="lock" class="hide">ロック</button></div>
 </header>
 <main>
   <div id="noKey" class="blocked hide"></div>
@@ -70,8 +89,80 @@
     <div id="ownerErr" style="color:#b3261e;font-weight:bold;margin-top:8px"></div>
   </div>
 
+  <!-- 撮影（撮影係のスマホ）：ブースの PC の撮影をスマホから操作する -->
+  <div id="tShoot" class="hide">
+    <div class="panel">
+      <div class="row" style="margin-top:0"><select id="rcPc" style="flex:1;font:inherit;font-size:15px;padding:8px;border:1px solid var(--line);border-radius:8px"></select><span id="rcOnline" class="note" style="margin:0"></span></div>
+      <div class="big" id="rcBig" style="margin-top:10px">読み込み中…</div>
+      <div class="sum" id="rcSum"></div>
+      <div class="say hide" id="rcMsg"></div>
+    </div>
+    <div class="panel">
+      <h2>① カード</h2>
+      <button class="primary" id="rcScan">カードの QR を読む</button>
+      <div class="row"><input id="rcNum" inputmode="numeric" placeholder="番号で読み込む（例：12）"><button id="rcNumBtn">読み込む</button></div>
+      <div id="rcPinBox" class="hide"><div class="say" id="rcPinMsg"></div><div class="row"><button id="rcPinRe" style="flex:1">もう一度確認</button><button id="rcPinSkip" style="flex:1">確認せずに撮影へ</button></div></div>
+      <div id="rcDupBox" class="hide"><div class="say">このカードは撮影済みです。撮り直すときは、下のボタンを 2 回押します。</div><button id="rcRedo" style="width:100%">撮り直す（今の写真を消す）</button></div>
+    </div>
+    <div class="panel">
+      <h2>② タイトル・背景 <small class="note" style="font-weight:normal">（お客さんが選んだものが最初から選ばれています）</small></h2>
+      <details id="rcPickBox"><summary>タイトル・背景を変える</summary>
+        <div id="rcHeads"></div>
+        <div class="bggrid" id="rcBgs"></div>
+      </details>
+    </div>
+    <div class="panel">
+      <h2>③ 撮影 ・ ④ 確認</h2>
+      <button class="primary shootbtn" id="rcShoot">📸 撮影（3 秒後）</button>
+      <div class="row"><button class="primary okbtn" id="rcOk" style="flex:2">この写真で決定</button><button id="rcRetake" style="flex:1">撮り直す</button></div>
+      <button id="rcCancel" style="margin-top:12px;width:100%">やめて最初にもどる</button>
+      <p class="note">仕上がりは外部モニターで確認できます。ボタンを押してから PC が動くまで、1〜3 秒ほどかかります。</p>
+    </div>
+  </div>
+
+  <!-- 受付（受付係のスマホ）：参加者のカードで、パスワード・タイトル・背景を決める -->
+  <div id="tDesk" class="hide">
+    <div class="panel" id="dkStart">
+      <h2>受付</h2>
+      <p class="note" style="margin-top:0">スマホを持っていない方や、操作がわからない方のカードで、パスワード・タイトル・背景を決めます。</p>
+      <button class="primary" id="dkScan" style="margin-top:10px">カードの QR を読む</button>
+    </div>
+    <div class="panel hide" id="dkPin">
+      <div class="big"><small>No.</small><span class="dkNo"></span> <small>パスワードを決める</small></div>
+      <div class="say">ここからは<b>参加者の方に</b>スマホを渡して、4 けたの数字を入れてもらってください（係は画面を見ないようにします）。</div>
+      <input type="password" inputmode="numeric" maxlength="4" autocomplete="off" id="dkP1" placeholder="4 けたの数字">
+      <input type="password" inputmode="numeric" maxlength="4" autocomplete="off" id="dkP2" placeholder="確認のため、もう一度" style="margin-top:8px">
+      <label class="note" style="display:block;margin-top:8px"><input type="checkbox" id="dkShow" style="width:auto"> 入力した数字を表示する</label>
+      <p class="note">このパスワードは、あとでご自身のスマホで写真を受け取るときに使います。忘れないようにしてください。</p>
+      <div id="dkPinErr" class="bad" style="font-weight:bold;min-height:1.4em;margin-top:6px"></div>
+      <button class="primary" id="dkPinOk">パスワードを決める</button>
+      <button id="dkPinBack" style="width:100%;margin-top:8px">やめる</button>
+    </div>
+    <div class="panel hide" id="dkPick">
+      <div class="big"><small>No.</small><span class="dkNo"></span> <small>タイトルと背景</small></div>
+      <div class="step">タイトル</div><div id="dkHeads"></div>
+      <div class="step">背景</div><div class="bggrid" id="dkBgs"></div>
+      <div class="step">完成イメージ</div><canvas id="dkCanvas"></canvas>
+      <div id="dkPickErr" class="bad" style="font-weight:bold;min-height:1.4em"></div>
+      <button class="primary" id="dkPickOk">これで決定</button>
+      <button id="dkPickBack" style="width:100%;margin-top:8px">やめる</button>
+    </div>
+    <div class="panel hide" id="dkReady">
+      <div class="ready"><div class="mark">✓</div><div class="big">No.<span class="dkNo"></span><br><small>撮影の準備ができました</small></div></div>
+      <dl><dt>タイトル</dt><dd id="dkRHl"></dd><dt>背景</dt><dd id="dkRBg"></dd></dl>
+      <div class="say">カードを持って、撮影の列に並んでもらってください。</div>
+      <button id="dkChange" style="width:100%">タイトル・背景を変える</button>
+      <button class="primary" id="dkNext" style="margin-top:10px">次の人のカードを読む</button>
+    </div>
+    <div class="panel hide" id="dkInfo">
+      <div class="big" id="dkInfoBig"></div>
+      <p id="dkInfoText" style="line-height:1.7"></p>
+      <button class="primary" id="dkNext2">次の人のカードを読む</button>
+    </div>
+  </div>
+
   <!-- スライムの呼び出し -->
-  <div id="tSlime">
+  <div id="tSlime" class="hide">
     <div class="panel">
       <div class="big" id="bigNow">読み込み中…</div>
       <div class="sum" id="sum"></div>
@@ -127,6 +218,12 @@
     </div>
   </div>
 </main>
+<div id="scanOv" class="hide">
+  <video id="scanVideo" playsinline muted></video>
+  <div id="scanFrame"></div>
+  <div class="bar"><b id="scanTitle">カードの QR を枠に入れてください</b><button id="scanClose">やめる</button></div>
+</div>
+<script src="jsQR.js"></script>
 <div id="msg"></div>
 <script>
 const API = 'https://script.google.com/macros/s/AKfycbxEXdciDqjAdCKejwzieDS-Kr9vQhJfnj9bFHYJvaiZ4l_6sLswEwwepLQcY9aY0AF9/exec';
@@ -168,7 +265,7 @@ const KEY_ERR = {
 };
 function noKey(t) {
   $('noKey').innerHTML = esc(t); $('noKey').classList.remove('hide');
-  $('tSlime').classList.add('hide'); $('tLook').classList.add('hide'); $('tLock').classList.add('hide'); document.querySelector('.tabs').classList.add('hide');
+  Object.values(PANELS).forEach(id => $(id).classList.add('hide')); $('tabs').classList.add('hide');
   stopped = true;
 }
 let stopped = false;
@@ -184,13 +281,19 @@ async function call(body, ms = 15000) {
 function net(state) { const el = $('net'); el.className = state === 'ok' ? '' : state; el.textContent = state === 'ok' ? '✓' : state === 'busy' ? '通信中…' : 'つながりません'; }
 
 // ---- タブ
-document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
-  document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b));
-  $('tSlime').classList.toggle('hide', b.dataset.tab !== 'slime'); $('tLook').classList.toggle('hide', b.dataset.tab !== 'look');
-  $('tLock').classList.toggle('hide', b.dataset.tab !== 'lock');
-  if (b.dataset.tab === 'lock') loadLock();
-  if (b.dataset.tab === 'look') setTimeout(() => $('lookN').focus(), 50);
-});
+const PANELS = { shoot: 'tShoot', desk: 'tDesk', slime: 'tSlime', look: 'tLook', lock: 'tLock' };
+let TAB = null;
+const tabOn = t => TAB === t && !document.hidden;
+function openTab(t) {
+  TAB = t;
+  document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x.dataset.tab === t));
+  Object.entries(PANELS).forEach(([k, id]) => $(id).classList.toggle('hide', k !== t));
+  if (t === 'lock') loadLock();
+  if (t === 'look') setTimeout(() => $('lookN').focus(), 50);
+  if (t === 'slime') load();
+  if (t === 'shoot') rcLoad(true);
+}
+document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => openTab(b.dataset.tab));
 
 // ---- スライムの呼び出し
 let S = null, lateSel = new Set(), absentSel = new Set(), busy = false;
@@ -335,20 +438,260 @@ async function setLock(target, st) {
 $('lockAll').onclick = () => setLock('all', 'locked');
 $('unlockAll').onclick = () => setLock('all', 'unlocked');
 
+// ---- QR の読み取り（スマホのカメラ。ブラウザに読み取り機能があればそれを、なければ jsQR を使う）
+let scanStream = null, scanOn = false, scanDet = null;
+(async () => { try { if ('BarcodeDetector' in window && (await BarcodeDetector.getSupportedFormats()).includes('qr_code')) scanDet = new BarcodeDetector({ formats: ['qr_code'] }); } catch (e) {} })();
+function closeScanner() {
+  scanOn = false; $('scanOv').classList.add('hide');
+  if (scanStream) scanStream.getTracks().forEach(t => t.stop()); scanStream = null;
+}
+$('scanClose').onclick = closeScanner;
+async function openScanner(title, cb) {
+  $('scanTitle').textContent = title; $('scanOv').classList.remove('hide');
+  try {
+    scanStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 } }, audio: false });
+  } catch (e) { closeScanner(); return msg('カメラを使えません。ブラウザの設定でカメラを許可してください。', 'err'); }
+  const v = $('scanVideo'); v.srcObject = scanStream; await v.play().catch(() => {});
+  scanOn = true;
+  const cv = document.createElement('canvas'), ctx = cv.getContext('2d', { willReadFrequently: true });
+  const tick = async () => {
+    if (!scanOn) return;
+    let data = null;
+    try {
+      if (v.videoWidth) {
+        if (scanDet) { const r = await scanDet.detect(v); data = r[0] && r[0].rawValue; }
+        else if (window.jsQR) {
+          const s = Math.min(v.videoWidth, v.videoHeight) * 0.8, w = 640;
+          cv.width = w; cv.height = w;
+          ctx.drawImage(v, (v.videoWidth - s) / 2, (v.videoHeight - s) / 2, s, s, 0, 0, w, w);
+          const c = jsQR(ctx.getImageData(0, 0, w, w).data, w, w, { inversionAttempts: 'dontInvert' });
+          data = c && c.data;
+        }
+      }
+    } catch (e) { scanDet = null; }
+    if (data && scanOn) { closeScanner(); if (navigator.vibrate) navigator.vibrate(80); return cb(data); }
+    setTimeout(tick, 60);
+  };
+  tick();
+}
+const tokenOf = data => { const m = String(data || '').match(/[?&]t=([A-Za-z0-9_-]{8,})/); return m ? m[1] : null; };
+
+// ---- 撮影（撮影係のスマホ）：ボタン → Google → ブースの PC
+let RC = null, rcHeads = [], rcBgs = [], rcFullAt = 0, rcBusy = false, rcSent = 0, rcRedoArmed = false, rcRedoTimer = null, rcTimer = null;
+const rcPcId = () => $('rcPc').value || 'master';
+const rcBgName = id => { if (id === '' || id === 'none' || id == null) return '背景なし'; const b = rcBgs.find(x => String(x.id) === String(id)); return b ? b.name : ''; };
+async function rcLoad(full) {
+  clearTimeout(rcTimer);
+  if (stopped || !tabOn('shoot')) return;
+  try {
+    const wantFull = full || Date.now() - rcFullAt > 60000;
+    const j = await call({ action: 'rc_state', full: wantFull }, 10000);
+    if (j.ok) {
+      if (j.heads) { rcHeads = j.heads; rcBgs = j.bgs || []; rcFullAt = Date.now(); }
+      RC = j; rcDraw(); net('ok');
+    } else if (!KEY_ERR[j.error]) net('problem');
+  } catch (e) { net('problem'); }
+  rcTimer = setTimeout(rcLoad, Date.now() - rcSent < 8000 ? 700 : 1500);   // ボタンを押した直後は、こまめに見る
+}
+function rcDraw() {
+  if (!RC) return;
+  const cur = rcPcId();
+  $('rcPc').innerHTML = RC.pcs.map(p => `<option value="${esc(p.id)}"${p.id === cur ? ' selected' : ''}>${esc(p.name)}${p.online ? '' : '（つながっていない）'}</option>`).join('');
+  if (!RC.pcs.some(p => p.id === cur)) { const on = RC.pcs.find(p => p.online); if (on) $('rcPc').value = on.id; }
+  $('rcPc').parentElement.classList.toggle('hide', RC.pcs.length < 2);
+  const pc = RC.pcs.find(p => p.id === rcPcId()) || RC.pcs[0], st = (pc && pc.st) || {};
+  const on = !!(pc && pc.online);
+  $('rcOnline').textContent = on ? '' : '';
+  let big;
+  if (!on) big = '<small>PC の撮影画面とつながっていません（PC で撮影画面を開いてください）</small>';
+  else if (st.counting) big = `撮影まで ${st.counting}`;
+  else if (st.preview) big = `No.${esc(st.number)} <small>仕上がりを確認してください</small>`;
+  else if (st.number != null) big = esc(st.label || ('No. ' + st.number));
+  else big = '<small>カード待ち（QR を読むか、番号を入れてください）</small>';
+  $('rcBig').innerHTML = big;
+  $('rcSum').innerHTML = on && st.number != null
+    ? `タイトル：<b>${st.hl != null && rcHeads[st.hl] != null ? esc(rcHeads[st.hl]) : '未選択'}</b>${st.choice != null && st.choice === st.hl ? '（お客さん）' : ''}<br>背景：<b>${esc(rcBgName(st.bg))}</b>${st.choiceBg != null && String(st.choiceBg === 'none' ? '' : st.choiceBg) === String(st.bg) ? '（お客さん）' : ''}`
+    : (on && !st.cam ? '<span class="bad">PC のカメラの映像がありません</span>' : '');
+  const m = st.last && !st.last.ok ? st.last.error : (st.msgCls === 'err' ? st.msg : '');
+  $('rcMsg').textContent = m || ''; $('rcMsg').classList.toggle('hide', !m);
+  $('rcPinBox').classList.toggle('hide', !(on && st.pin)); $('rcPinMsg').textContent = st.pinMsg || '';
+  $('rcDupBox').classList.toggle('hide', !(on && st.dup));
+  const wait = rcBusy;
+  $('rcScan').disabled = $('rcNumBtn').disabled = !on || wait;
+  $('rcShoot').disabled = !on || wait || !(st.number != null && st.step === 3 && !st.preview && !st.counting);
+  $('rcOk').disabled = $('rcRetake').disabled = !on || wait || !st.preview;
+  $('rcCancel').disabled = !on || wait;
+  // タイトル・背景
+  const canPick = on && st.number != null && st.step >= 2;
+  $('rcPickBox').classList.toggle('hide', !canPick);
+  $('rcHeads').innerHTML = rcHeads.map((h, i) => `<button class="opt${st.hl === i ? ' sel' : ''}" data-i="${i}">${i + 1}. ${esc(h)}${st.choice === i ? '<small>お客さんが選んだタイトル</small>' : ''}</button>`).join('');
+  $('rcHeads').querySelectorAll('button').forEach(b => b.onclick = () => rcSend('head', { i: +b.dataset.i }));
+  const curBg = st.bg === '' || st.bg == null ? 'none' : String(st.bg), chBg = st.choiceBg == null ? null : String(st.choiceBg);
+  $('rcBgs').innerHTML = rcBgs.map(b => `<button class="${curBg === String(b.id) ? 'sel' : ''}" data-id="${esc(b.id)}"><img src="bg/${esc(b.id)}.jpg" alt="" loading="lazy">${esc(b.name)}${chBg === String(b.id) ? '<small>お客さん</small>' : ''}</button>`).join('') +
+    `<button class="${curBg === 'none' ? 'sel' : ''}" data-id="none"><span class="nobg">合成しない</span>背景なし${chBg === 'none' ? '<small>お客さん</small>' : ''}</button>`;
+  $('rcBgs').querySelectorAll('button').forEach(b => b.onclick = () => rcSend('bg', { id: b.dataset.id }));
+}
+async function rcSend(c, a) {
+  if (rcBusy) return;
+  rcBusy = true; rcDraw(); net('busy');
+  try {
+    const j = await call({ action: 'rc_send', target: rcPcId(), c, a: a || null }, 12000);
+    if (!j.ok) msg(j.error === 'no_pc' ? 'その PC は使えません' : (KEY_ERR[j.error] || j.error || '送れませんでした'), 'err');
+    else { rcSent = Date.now(); net('ok'); }
+  } catch (e) { net('problem'); msg('送れませんでした。もう一度押してください。', 'err'); }
+  rcBusy = false; rcDraw();
+  rcLoad();
+}
+$('rcPc').onchange = rcDraw;
+$('rcScan').onclick = () => openScanner('参加者のカードの QR を枠に入れてください', data => {
+  if (!tokenOf(data)) return msg('フォトブースのカードの QR ではありません', 'err');
+  rcSend('card', { q: data });
+});
+$('rcNumBtn').onclick = () => { const n = $('rcNum').value.trim(); if (!/^\d{1,4}$/.test(n)) return msg('番号を数字で入れてください', 'err'); rcSend('card', { q: n }); $('rcNum').value = ''; };
+$('rcPinRe').onclick = () => { const st = (RC && (RC.pcs.find(p => p.id === rcPcId()) || {}).st) || {}; if (st.number != null) rcSend('card', { q: String(st.number) }); };
+$('rcPinSkip').onclick = () => rcSend('pinskip');
+$('rcShoot').onclick = () => rcSend('shoot');
+$('rcOk').onclick = () => rcSend('ok');
+$('rcRetake').onclick = () => rcSend('retake');
+$('rcCancel').onclick = () => rcSend('cancel');
+$('rcRedo').onclick = () => {
+  if (!rcRedoArmed) {
+    rcRedoArmed = true; $('rcRedo').textContent = '本当に消して撮り直す（もう一度押す）'; $('rcRedo').style.cssText = 'width:100%;background:var(--warn);color:#fff;border-color:var(--warn)';
+    rcRedoTimer = setTimeout(() => { rcRedoArmed = false; $('rcRedo').textContent = '撮り直す（今の写真を消す）'; $('rcRedo').style.cssText = 'width:100%'; }, 5000);
+    return;
+  }
+  clearTimeout(rcRedoTimer); rcRedoArmed = false; $('rcRedo').textContent = '撮り直す（今の写真を消す）'; $('rcRedo').style.cssText = 'width:100%';
+  rcSend('redo');
+};
+
+// ---- 受付（受付係のスマホ）：参加者のカードで、パスワード・タイトル・背景を決める
+let DK = null, dkToken = '', dkHl = null, dkBg = null;
+const DK_VIEWS = ['dkStart', 'dkPin', 'dkPick', 'dkReady', 'dkInfo'];
+function dkView(id) { DK_VIEWS.forEach(v => $(v).classList.toggle('hide', v !== id)); window.scrollTo(0, 0); }
+function dkNo() { document.querySelectorAll('.dkNo').forEach(el => el.textContent = DK ? DK.number : ''); }
+const dkHeads = () => (DK && DK.headlines) || [];
+const dkBgs = () => (DK && DK.backgrounds) || [];
+const dkBgName = id => { if (id == null) return '未選択'; if (String(id) === 'none') return '背景なし'; const b = dkBgs().find(x => String(x.id) === String(id)); return b ? b.name : '未選択'; };
+async function pub(body, ms = 15000) {   // 参加者のページと同じ（鍵のいらない）問い合わせ
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), ms);
+  try { return await (await fetch(API, { method: 'POST', body: JSON.stringify(body), signal: ctl.signal })).json(); }
+  finally { clearTimeout(t); }
+}
+function dkInfo(big, text) { $('dkInfoBig').innerHTML = big; $('dkInfoText').textContent = text; dkView('dkInfo'); }
+async function dkOpen(token) {
+  dkToken = token; DK = null;
+  $('dkStart').querySelector('button').disabled = true; net('busy');
+  try {
+    const j = await pub({ action: 'info', token });
+    net('ok');
+    if (!j.ok || j.state === 'invalid') return dkInfo('<small>このカードは使えません</small>', '無効にされたカードか、フォトブースのカードではありません。管理者に確認してください。');
+    if (j.state === 'expired') return dkInfo('<small>受け取り期間が終わっています</small>', '');
+    DK = j; dkNo();
+    if (j.ready) return dkInfo(`No.${esc(j.number)} <small>撮影済みです</small>`, '写真はできあがっています。ご自身のスマホでカードの QR を読み、パスワードを入れると受け取れます。');
+    if (j.state === 'need_pin') { $('dkP1').value = $('dkP2').value = ''; $('dkPinErr').textContent = ''; dkView('dkPin'); setTimeout(() => $('dkP1').focus(), 100); return; }
+    dkHl = j.hl; dkBg = j.bg == null ? null : String(j.bg);
+    if (j.hl != null && (j.bg != null || !dkBgs().length)) return dkReady();
+    dkPick();
+  } catch (e) { net('problem'); msg('通信できませんでした。もう一度読み取ってください。', 'err'); }
+  finally { $('dkStart').querySelector('button').disabled = false; }
+}
+function dkScan() { dkView('dkStart'); openScanner('参加者のカードの QR を枠に入れてください', data => { const t = tokenOf(data); if (!t) return msg('フォトブースのカードの QR ではありません', 'err'); dkOpen(t); }); }
+$('dkScan').onclick = dkScan; $('dkNext').onclick = dkScan; $('dkNext2').onclick = dkScan;
+$('dkPinBack').onclick = () => { DK = null; dkView('dkStart'); };
+$('dkPickBack').onclick = () => { DK = null; dkView('dkStart'); };
+$('dkShow').onchange = e => { $('dkP1').type = $('dkP2').type = e.target.checked ? 'text' : 'password'; };
+$('dkPinOk').onclick = async () => {
+  const a = $('dkP1').value, b = $('dkP2').value;
+  if (!/^\d{4}$/.test(a)) return $('dkPinErr').textContent = '4 けたの数字を入れてください';
+  if (a !== b) return $('dkPinErr').textContent = '2 回の入力がちがいます。もう一度入れてください';
+  $('dkPinOk').disabled = true; net('busy');
+  try {
+    const j = await pub({ action: 'setpin', token: dkToken, pin: a });
+    net('ok');
+    if (!j.ok && j.error !== 'already') return $('dkPinErr').textContent = '設定できませんでした（' + (j.error || '') + '）';
+    $('dkP1').value = $('dkP2').value = ''; $('dkShow').checked = false; $('dkP1').type = $('dkP2').type = 'password';
+    msg(j.error === 'already' ? 'このカードは、すでにパスワードが設定されていました' : 'パスワードを決めました', 'ok');
+    dkHl = DK.hl; dkBg = DK.bg == null ? null : String(DK.bg);
+    dkPick();
+  } catch (e) { net('problem'); $('dkPinErr').textContent = '通信できませんでした。もう一度押してください'; }
+  finally { $('dkPinOk').disabled = false; }
+};
+function dkPick() {
+  dkNo(); $('dkPickErr').textContent = '';
+  $('dkHeads').innerHTML = dkHeads().map((h, i) => `<button class="opt${dkHl === i ? ' sel' : ''}" data-i="${i}">${i + 1}. ${esc(h)}</button>`).join('');
+  $('dkHeads').querySelectorAll('button').forEach(b => b.onclick = () => { dkHl = +b.dataset.i; dkPick(); });
+  $('dkBgs').innerHTML = dkBgs().map(b => `<button class="${dkBg === String(b.id) ? 'sel' : ''}" data-id="${esc(b.id)}"><img src="${dkAsset('bg/' + b.id + '.jpg')}" alt="" loading="lazy">${esc(b.name)}</button>`).join('') +
+    `<button class="${dkBg === 'none' ? 'sel' : ''}" data-id="none"><span class="nobg">合成しない</span>背景なし</button>`;
+  $('dkBgs').querySelectorAll('button').forEach(b => b.onclick = () => { dkBg = b.dataset.id; dkPick(); });
+  $('dkBgs').parentElement && ($('dkBgs').style.display = dkBgs().length ? '' : 'none');
+  dkView('dkPick');
+  dkDraw().catch(() => {});
+}
+const dkAsset = path => path + (DK && DK.pv && DK.pv.v ? '?v=' + DK.pv.v : '');
+function dkImg(src) { return new Promise((ok, ng) => { const im = new Image(); im.onload = () => ok(im); im.onerror = ng; im.src = src; }); }
+function dkToday() { const d = new Date(Date.now() + (9 * 60 + new Date().getTimezoneOffset()) * 60000); return String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0'); }
+async function dkDraw() {   // 完成イメージ（参加者のページと同じ描き方）
+  const cv = $('dkCanvas'), ctx = cv.getContext('2d'), pv = DK && DK.pv;
+  const day = pv && pv.days && pv.days.indexOf(dkToday()) >= 0 ? dkToday() : (pv && pv.fb);
+  let tpl = null, bg = null, sil = null;
+  if (dkBg && dkBg !== 'none') { try { bg = await dkImg(dkAsset('bg/' + dkBg + '.jpg')); } catch (e) {} }
+  try { sil = await dkImg(dkAsset('sil.png')); } catch (e) {}
+  if (dkHl != null && pv && pv.box && pv.size && day) { try { tpl = await dkImg(dkAsset(`tpl/${day}_${dkHl + 1}.jpg`)); } catch (e) {} }
+  let box;
+  if (tpl) { cv.width = tpl.naturalWidth; cv.height = tpl.naturalHeight; const k = cv.width / pv.size[0]; ctx.drawImage(tpl, 0, 0); box = pv.box.map(v => Math.round(v * k)); }
+  else { cv.width = 640; cv.height = 480; box = [0, 0, 640, 480]; }
+  const [x0, y0, x1, y1] = box, bw = x1 - x0, bh = y1 - y0;
+  ctx.save(); ctx.beginPath(); ctx.rect(x0, y0, bw, bh); ctx.clip();
+  if (bg) { const s = Math.max(bw / bg.naturalWidth, bh / bg.naturalHeight), w = bg.naturalWidth * s, h = bg.naturalHeight * s; ctx.drawImage(bg, x0 + (bw - w) / 2, y0 + (bh - h) / 2, w, h); }
+  else { ctx.fillStyle = '#d9dde3'; ctx.fillRect(x0, y0, bw, bh); }
+  if (sil) { const h = bh * 0.82, w = h * sil.naturalWidth / sil.naturalHeight; ctx.drawImage(sil, x0 + (bw - w) / 2, y1 - h, w, h); }
+  ctx.restore();
+}
+$('dkPickOk').onclick = async () => {
+  if (dkHl == null) return $('dkPickErr').textContent = 'タイトルを 1 つ選んでください';
+  if (dkBgs().length && dkBg == null) return $('dkPickErr').textContent = '背景を 1 つ選んでください';
+  $('dkPickOk').disabled = true; net('busy');
+  try {
+    const body = { action: 'dk_choose', token: dkToken, hl: dkHl };
+    if (dkBg != null) body.bg = dkBg;
+    const j = await call(body);
+    net('ok');
+    if (!j.ok) {
+      if (j.error === 'shot') return dkInfo(`No.${esc(DK.number)} <small>撮影済みです</small>`, '撮影が終わっているため、タイトルと背景は変えられません。');
+      return $('dkPickErr').textContent = KEY_ERR[j.error] || ('決められませんでした（' + (j.error || '') + '）');
+    }
+    DK.hl = j.hl; DK.bg = j.bg; dkHl = j.hl; dkBg = j.bg == null ? null : String(j.bg);
+    dkReady();
+  } catch (e) { net('problem'); $('dkPickErr').textContent = '通信できませんでした。もう一度押してください'; }
+  finally { $('dkPickOk').disabled = false; }
+};
+function dkReady() {
+  dkNo();
+  $('dkRHl').textContent = dkHl != null && dkHeads()[dkHl] != null ? dkHeads()[dkHl] : '未選択';
+  $('dkRBg').textContent = dkBgName(dkBg);
+  dkView('dkReady');
+}
+$('dkChange').onclick = dkPick;
+
 // ---- はじめに
-function begin() {
-  call({ action: 'whoami' }).then(j => {
-    if (!j.ok) return;
-    $('who').textContent = j.name || '';
-    if (j.role === 'owner') $('lockTabBtn').classList.remove('hide');   // 管理者のスマホだけ「ロック」タブを出す
-  }).catch(() => {});
-  setInterval(() => { if (!document.hidden && !$('tLock').classList.contains('hide')) loadLock(); }, 10000);
-  load();
-  setInterval(() => { if (!document.hidden && !$('tSlime').classList.contains('hide')) load(); }, 5000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
+// 鍵の種類ごとに出すタブ（撮影係・受付係の鍵では、その画面だけ）
+const ROLE_TABS = { staff: ['slime', 'look'], shoot: ['shoot'], desk: ['desk'], owner: ['shoot', 'desk', 'slime', 'look', 'lock'], master: ['shoot', 'desk', 'slime', 'look', 'lock'] };
+async function begin() {
+  let j = null;
+  for (let i = 0; i < 3 && !j; i++) { try { j = await call({ action: 'whoami' }); } catch (e) { net('problem'); await new Promise(r => setTimeout(r, 1500)); } }
+  if (!j) return noKey('通信できませんでした。電波のよいところで、ページを開き直してください。');
+  if (!j.ok) return;   // 鍵が使えないときは、call が案内を出している
+  net('ok');
+  $('who').textContent = j.name || '';
+  const tabs = ROLE_TABS[j.role] || ['slime', 'look'];
+  document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('hide', tabs.indexOf(b.dataset.tab) < 0));
+  $('tabs').classList.toggle('hide', tabs.length < 2);
+  openTab(tabs[0]);
+  setInterval(() => { if (tabOn('lock')) loadLock(); }, 10000);
+  setInterval(() => { if (tabOn('slime')) load(); }, 5000);
+  document.addEventListener('visibilitychange', () => { if (tabOn('slime')) load(); if (tabOn('shoot')) rcLoad(); });
 }
 if (sealed) {   // 管理者のスマホ用 QR：パスワードを聞いてから始める
-  $('tSlime').classList.add('hide'); document.querySelector('.tabs').classList.add('hide');
   $('ownerGate').classList.remove('hide'); $('ownerPw').focus();
   $('ownerForm').onsubmit = async e => {
     e.preventDefault(); $('ownerErr').textContent = ''; $('ownerBtn').disabled = true; $('ownerBtn').textContent = '確認中…';
@@ -357,7 +700,7 @@ if (sealed) {   // 管理者のスマホ用 QR：パスワードを聞いてか�
     $('ownerBtn').disabled = false; $('ownerBtn').textContent = '登録する';
     if (!k) { $('ownerErr').textContent = 'パスワードがちがいます'; $('ownerPw').value = ''; return; }
     KEY = k; try { localStorage.setItem('pbStaffKey', KEY); } catch (err) { /* その場だけ使う */ }
-    $('ownerGate').classList.add('hide'); $('tSlime').classList.remove('hide'); document.querySelector('.tabs').classList.remove('hide');
+    $('ownerGate').classList.add('hide');
     msg('このスマホを管理者のスマホとして登録しました', 'ok');
     begin();
   };
