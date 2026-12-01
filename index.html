@@ -237,6 +237,7 @@ async function call(body, timeout) {
       const text = await r.text();
       let j = null;
       try { j = JSON.parse(text); } catch (e) { /* 混雑時は Google のエラーページが返ってくる */ }
+      if (j && j.ok === false && j.error === 'quota') { quotaMessage(); return new Promise(() => {}); }   // 1 日の上限：案内を出して止める
       if (j && !(j.ok === false && BUSY_WORDS.test(String(j.error || '')))) return j;
       throw new Error('busy');
     } catch (e) {
@@ -245,6 +246,15 @@ async function call(body, timeout) {
       wait = Math.min(wait * 1.6, 2500);
     } finally { clearTimeout(tm); }
   }
+}
+// Google 側の 1 日の上限に達したとき（回復すると、また使えるようになる）
+const DL_DAYS = Number('7') || 7;
+function quotaMessage() {
+  message('ただいま、スマホでの手続きを一時的に止めています（システムの 1 日の利用上限に達したため）。<br><br>' +
+    '<b>撮影はできます。</b>タイトルと背景は、撮影場所で係の人に直接お伝えください。<br><br>' +
+    `<b>写真・PDF の保存は、後日このQRコードからできます。</b>受け取りの期限は、撮影日の翌日を 1 日目として ${DL_DAYS} 日目の 23:59 までです。` +
+    '<br><br>パスワードを決めていない方は、後日このQRコードを読み取ったときに決められます。', true);
+  retryFn = null;
 }
 function loading(text) {
   $('loadText').textContent = text || '読み込み中';
@@ -274,9 +284,11 @@ function slimeHtml(sl) {
   if (sl.me === 'now') return { cls: 'now', body: `<div class="sn">${sl.n} 番、お呼び出し中です！</div>スライム作りのコーナーへお越しください。` };
   if (sl.me === 'missed') return { cls: 'now', body: `<div class="sn">${sl.n} 番は、お呼びしました</div>スライム作りのコーナーで、係の人にカードを見せてください。次の回にご案内します。` };
   if (sl.st === 'before' || !sl.upto) return { cls: '', body: `あなたの番号：${n}<div class="sn">まだ呼び出しは始まっていません</div>番号順にお呼びします。` };
+  const eta = sl.eta_s == null ? '' : (sl.eta_s < 90 ? '<br><b>まもなくお呼びする予定です</b>（目安）。'
+    : `<br>お呼びするまで <b>あと約 ${sl.eta_s >= 3600 ? Math.floor(sl.eta_s / 3600) + ' 時間 ' + Math.round(sl.eta_s % 3600 / 60) + ' 分' : Math.round(sl.eta_s / 60) + ' 分'}</b>（目安）です。`);
   return { cls: '', body: `あなたの番号：${n}<div class="sn">いま ${sl.upto} 番までお呼び出し中</div>` +
-    (sl.ahead < (sl.cap || 10) ? '次の回でお呼びする予定です。' : `あなたの前に、あと約 ${sl.ahead} 人です。`) +
-    '呼ばれたら、スライム作りのコーナーへお越しください。' };
+    (sl.ahead < (sl.cap || 10) ? '次の回でお呼びする予定です。' : `あなたの前に、あと約 ${sl.ahead} 人です。`) + eta +
+    '<br>呼ばれたら、スライム作りのコーナーへお越しください。' };
 }
 function showSlime() {
   const sl = info && info.slime, box = $('slimeBox');

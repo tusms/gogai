@@ -275,6 +275,7 @@ async function call(body, ms = 15000) {
     const r = await fetch(API, { method: 'POST', body: JSON.stringify(Object.assign({ key: KEY }, body)), signal: ctl.signal });
     const j = await r.json();
     if (!j.ok && KEY_ERR[j.error] && j.error !== 'not_allowed') noKey(KEY_ERR[j.error]);
+    if (!j.ok && j.error === 'quota') msg('Google の 1 日の上限に達したため、回復するまでこの画面は使えません。撮影は PC で直接操作し、スライムは口頭で呼び出してください。', 'err');
     return j;
   } finally { clearTimeout(t); }
 }
@@ -307,6 +308,18 @@ function plan() {
   for (let i = 1; i <= k; i++) nw.push(S.upto + i);
   return { late, nw };
 }
+
+// 1 サイクル（呼び出しボタン → 次の呼び出しボタン）の時間。押しまちがいなど、明らかにおかしい時間は平均から外してある
+function durText(sec) { sec = Math.round(sec); const m = Math.floor(sec / 60), s = sec % 60; return m >= 60 ? `${Math.floor(m / 60)}時間${m % 60}分` : (m ? `${m}分${s ? s + '秒' : ''}` : `${s}秒`); }
+function cycText(S) {
+  const c = S && S.cyc;
+  if (!c || (!c.avg && c.last == null)) return '1 サイクルの時間：2 回目の呼び出しから計測します';
+  let t = '1 サイクル（呼び出し → 次の呼び出し）：' + (c.avg ? `平均 約${durText(c.avg)}（直近 ${c.n} 回）` : '平均はまだ出せません');
+  if (c.last != null) t += `　前回 ${durText(c.last)}`;
+  if (c.out) t += `　※おかしな時間 ${c.out} 回は平均から除外`;
+  if (c.avg && c.ls && S.st === 'open') { const d = new Date(c.ls + c.avg * 1000); t += `　次の呼び出しの目安 ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}ごろ`; }
+  return t;
+}
 function draw() {
   if (!S) return;
   if (!S.max) { $('bigNow').innerHTML = '<small>スライム券つきカードが設定されていません</small>'; return; }
@@ -314,7 +327,7 @@ function draw() {
   $('bigNow').innerHTML = S.cur.length ? `${ranges(S.cur)} 番 <small>をお呼び出し中</small>`
     : (S.upto ? `${S.upto} 番 <small>までお呼び出し済み</small>` : '<small>まだ誰も呼んでいません</small>');
   $('sum').innerHTML = `${stName}　／　体験済み ${S.done.length} 人　まだ来ていない ${S.wait.length} 人　まだ呼んでいない ${S.remaining} 人` +
-    (S.wait.length ? `<br>まだ来ていない番号：<b>${ranges(S.wait)}</b>` : '');
+    (S.wait.length ? `<br>まだ来ていない番号：<b>${ranges(S.wait)}</b>` : '') + `<br><span class="mid">${esc(cycText(S))}</span>`;
   document.querySelectorAll('#stSeg button').forEach(b => b.classList.toggle('on', b.dataset.st === S.st));
   if (document.activeElement !== $('cap')) $('cap').value = S.cap;
   $('doneCount').textContent = S.done.length; $('doneList').textContent = S.done.length ? ranges(S.done) : 'まだいません';
