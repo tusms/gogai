@@ -31,20 +31,18 @@
   .alert { border:2px solid var(--warn); background:#fff5f4; color:var(--warn); border-radius:8px; padding:10px 12px; font-size:15px; font-weight:bold; margin:4px 0 10px; }
   /* 読み込み中：バスケットボールがはねるアニメーション */
   #loading { text-align:center; padding:24px 0 24px; }
-  /* 読み込み中：細い六角形の線の上を、光がたどっていく（背景はページの白のまま） */
+  /* 読み込み中：散らばった六角形（水色の塗り・細い線）。線の上を、先が光る流れ星のような光が、残像を引きながら走る */
   .hud { margin:0 auto; }
-  .hud svg { display:block; width:150px; height:150px; margin:0 auto; overflow:visible; }
-  .hud .base { fill:none; stroke:#dfe4ec; stroke-width:1.2; }
-  .hud .glow { fill:none; stroke:#1a56b8; stroke-width:2.2; stroke-linecap:round; filter:drop-shadow(0 0 3px rgba(26,86,184,.6));
-               stroke-dasharray:14 86; animation:trace 2.4s linear infinite; }
-  .hud .glow.in { stroke:#36a3e8; stroke-dasharray:10 90; animation-duration:1.8s; animation-direction:reverse; }
-  .hud .glow.sp { stroke-dasharray:6 94; animation-duration:1.2s; opacity:.8; }
-  .hud .dot { fill:#1a56b8; animation:blink 1.2s ease-in-out infinite; transform-origin:75px 75px; }
-  @keyframes trace { to { stroke-dashoffset:-100 } }
-  @keyframes blink { 0%,100% { opacity:.25; transform:scale(.8) } 50% { opacity:.9; transform:scale(1) } }
+  .hud svg { display:block; width:260px; max-width:100%; height:auto; margin:0 auto; overflow:visible; }
+  .hud .hf { fill:#cfe8fb; opacity:.85; }
+  .hud .hl { fill:none; stroke:#a9d3f2; stroke-width:1.3; }
+  .hud .tr { fill:none; stroke-linecap:round; }
+  .hud .tr.h { stroke:#fff; stroke-width:3; filter:drop-shadow(0 0 3px #4aa8f0) drop-shadow(0 0 6px #4aa8f0); }
+  .hud .tr.t1 { stroke:#4aa8f0; stroke-width:2.4; opacity:.85; }
+  .hud .tr.t2 { stroke:#6cb8f2; stroke-width:2; opacity:.55; }
+  .hud .tr.t3 { stroke:#8cc8f4; stroke-width:1.8; opacity:.32; }
   #loadText { margin:12px 0 0; font-weight:bold; color:#333; }
   #loadText::after { content:""; display:inline-block; width:1.5em; text-align:left; animation:dots 1.2s steps(4) infinite; }
-  @media (prefers-reduced-motion: reduce) { .hud .glow { animation-duration:6s; } }
   @keyframes dots { 0% { content:"" } 25% { content:"." } 50% { content:".." } 75% { content:"..." } }
   #loadRetry p { margin:0 0 4px; }
   /* タイトル（見出し）を選ぶ：新聞の見出しのように見せる */
@@ -90,16 +88,7 @@
   <h1>記念号外の受け取り</h1>
   <div id="slimeBox" class="slime hide"></div>
   <div id="loading">
-    <div id="loadAnim" class="hud">
-      <svg viewBox="0 0 150 150" aria-hidden="true">
-        <polygon class="base" points="75,10 131,42.5 131,107.5 75,140 19,107.5 19,42.5"/>
-        <polygon class="base" points="75,38 107,56.5 107,93.5 75,112 43,93.5 43,56.5"/>
-        <path class="base" d="M75 10 L75 38 M131 107.5 L107 93.5 M19 107.5 L43 93.5"/>
-        <polygon class="glow" pathLength="100" points="75,10 131,42.5 131,107.5 75,140 19,107.5 19,42.5"/>
-        <polygon class="glow in" pathLength="100" points="75,38 107,56.5 107,93.5 75,112 43,93.5 43,56.5"/>
-        <path class="glow sp" pathLength="100" d="M75 10 L75 38 M131 107.5 L107 93.5 M19 107.5 L43 93.5"/>
-        <polygon class="dot" points="75,66 82.8,70.5 82.8,79.5 75,84 67.2,79.5 67.2,70.5"/>
-      </svg>
+    <div id="loadAnim" class="hud"><svg id="hexSvg" viewBox="0 0 260 170" aria-hidden="true"></svg>
       <p id="loadText">読み込み中</p></div>
     <div id="loadRetry" class="hide">
       <p>通信に時間がかかっています。</p>
@@ -272,6 +261,30 @@ function quotaMessage() {
     '<br><br>パスワードを決めていない方は、後日このQRコードを読み取ったときに決められます。', true);
   retryFn = null;
 }
+// 読み込み中の六角形の模様を描く（塗り・線・流れ星のような光）
+(function () {
+  const svg = document.getElementById('hexSvg');
+  if (!svg) return;
+  const hex = (x, y, r) => [0, 60, 120, 180, 240, 300].map(a => {
+    const t = a * Math.PI / 180; return (x + r * Math.cos(t)).toFixed(1) + ',' + (y + r * Math.sin(t)).toFixed(1);
+  }).join(' ');
+  const fills = [[62, 62, 34], [138, 112, 30], [206, 52, 27], [238, 128, 18]];
+  const lines = [[108, 48, 30, 2.8, 0], [176, 98, 37, 3.4, -1.2], [40, 118, 24, 2.2, -0.6], [222, 24, 16, 2.0, -1.5], [100, 140, 20, 2.5, -0.3]];
+  let h = fills.map(([x, y, r]) => `<polygon class="hf" points="${hex(x, y, r)}"/>`).join('');
+  h += lines.map(([x, y, r]) => `<polygon class="hl" points="${hex(x, y, r)}"/>`).join('');
+  // 光：先が明るく、うしろへ行くほど薄く長い残像（同じ速さで、先の位置をそろえて重ねる）
+  const slow = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches ? 3 : 1;
+  const comets = [];
+  lines.slice(0, 4).forEach(([x, y, r, s, d]) => [['t3', 38], ['t2', 22], ['t1', 10], ['h', 1.8]].forEach(([c, L]) => {
+    h += `<polygon class="tr ${c}" pathLength="100" stroke-dasharray="${L} ${100 - L}" points="${hex(x, y, r)}"/>`;
+    comets.push([L, s, d]);
+  }));
+  svg.innerHTML = h;
+  svg.querySelectorAll('.tr').forEach((el, i) => {
+    const [L, s, d] = comets[i];
+    el.animate([{ strokeDashoffset: L }, { strokeDashoffset: L - 100 }], { duration: s * 1000 * slow, delay: d * 1000, iterations: Infinity });
+  });
+})();
 function loading(text) {
   $('loadText').textContent = text || '読み込み中';
   $('loadAnim').classList.remove('hide'); $('loadRetry').classList.add('hide'); view('loading');
