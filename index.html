@@ -291,10 +291,10 @@ function quotaMessage() {
   svg.innerHTML = h;
   svg.querySelectorAll('.tr').forEach((el, i) => {
     const [L, s, d] = comets[i];
-    // 速く流れて、ふっと消える（1 周の 7 割で走り、残りは消えている）。尾は頭について流れ、途中で切れたように見える
+    // 以前と同じ速さで流れ、ふっと消える（1 周の 7 割で走り、残りは消えている）。尾は頭について流れ、途中で切れたように見える
     el.animate([{ strokeDashoffset: L, opacity: 0 }, { opacity: 1, offset: 0.06 }, { opacity: 1, offset: 0.5 },
                 { strokeDashoffset: L - 100, opacity: 0, offset: 0.7 }, { strokeDashoffset: L - 100, opacity: 0 }],
-               { duration: s * 750 * slow, delay: d * 1000, iterations: Infinity, easing: 'cubic-bezier(.3,0,.7,1)' });
+               { duration: s * 1430 * slow, delay: d * 1000, iterations: Infinity, easing: 'cubic-bezier(.3,0,.7,1)' });
   });
 })();
 // ======================================================== 受け取るときの演出
