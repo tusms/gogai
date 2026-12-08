@@ -44,10 +44,11 @@
   .hud .hf { fill:#cfe8fb; opacity:.85; }
   .hud .hl { fill:none; stroke:#a9d3f2; stroke-width:1.3; }
   .hud .tr { fill:none; stroke-linecap:round; }
-  .hud .tr.h { stroke:#fff; stroke-width:3; filter:drop-shadow(0 0 3px #4aa8f0) drop-shadow(0 0 6px #4aa8f0); }
-  .hud .tr.t1 { stroke:#4aa8f0; stroke-width:2.4; opacity:.85; }
-  .hud .tr.t2 { stroke:#6cb8f2; stroke-width:2; opacity:.55; }
-  .hud .tr.t3 { stroke:#8cc8f4; stroke-width:1.8; opacity:.32; }
+  /* 流れ星：半透明の光る頭と、細く薄くなる短い尾（速く流れて消える） */
+  .hud .tr.h { stroke:#fff; stroke-width:3.2; opacity:.9; filter:drop-shadow(0 0 2px #7cc4ff) drop-shadow(0 0 6px #4aa8f0) drop-shadow(0 0 12px rgba(74,168,240,.7)); }
+  .hud .tr.t1 { stroke:#bfe2ff; stroke-width:2.2; opacity:.55; filter:drop-shadow(0 0 3px rgba(74,168,240,.6)); }
+  .hud .tr.t2 { stroke:#8cc8f4; stroke-width:1.6; opacity:.3; }
+  .hud .tr.t3 { stroke:#a9d3f2; stroke-width:1.1; opacity:.15; }
   #loadText { margin:12px 0 0; font-weight:bold; color:#333; }
   #loadText::after { content:""; display:inline-block; width:1.5em; text-align:left; animation:dots 1.2s steps(4) infinite; }
   @keyframes dots { 0% { content:"" } 25% { content:"." } 50% { content:".." } 75% { content:"..." } }
@@ -283,14 +284,17 @@ function quotaMessage() {
   // 光：先が明るく、うしろへ行くほど薄く長い残像（同じ速さで、先の位置をそろえて重ねる）
   const slow = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches ? 3 : 1;
   const comets = [];
-  lines.slice(0, 4).forEach(([x, y, r, s, d]) => [['t3', 38], ['t2', 22], ['t1', 10], ['h', 1.8]].forEach(([c, L]) => {
+  lines.slice(0, 4).forEach(([x, y, r, s, d]) => [['t3', 20], ['t2', 12], ['t1', 6], ['h', 1.6]].forEach(([c, L]) => {
     h += `<polygon class="tr ${c}" pathLength="100" stroke-dasharray="${L} ${100 - L}" points="${hex(x, y, r)}"/>`;
     comets.push([L, s, d]);
   }));
   svg.innerHTML = h;
   svg.querySelectorAll('.tr').forEach((el, i) => {
     const [L, s, d] = comets[i];
-    el.animate([{ strokeDashoffset: L }, { strokeDashoffset: L - 100 }], { duration: s * 1000 * slow, delay: d * 1000, iterations: Infinity });
+    // 速く流れて、ふっと消える（1 周の 7 割で走り、残りは消えている）。尾は頭について流れ、途中で切れたように見える
+    el.animate([{ strokeDashoffset: L, opacity: 0 }, { opacity: 1, offset: 0.06 }, { opacity: 1, offset: 0.5 },
+                { strokeDashoffset: L - 100, opacity: 0, offset: 0.7 }, { strokeDashoffset: L - 100, opacity: 0 }],
+               { duration: s * 750 * slow, delay: d * 1000, iterations: Infinity, easing: 'cubic-bezier(.3,0,.7,1)' });
   });
 })();
 // ======================================================== 受け取るときの演出
