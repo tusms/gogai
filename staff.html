@@ -83,7 +83,7 @@
 <body>
 <header>
   <h1>係用ページ <small id="who"></small><span id="net">✓</span></h1>
-  <div class="tabs hide" id="tabs"><button data-tab="shoot" class="hide">撮影</button><button data-tab="desk" class="hide">受付</button><button data-tab="slime" class="hide">スライム</button><button data-tab="look" class="hide">調べる</button><button data-tab="lock" class="hide">ロック</button></div>
+  <div class="tabs hide" id="tabs"><button data-tab="shoot" class="hide">撮影</button><button data-tab="desk" class="hide">受付</button><button data-tab="slime" class="hide">スクイーズ</button><button data-tab="look" class="hide">調べる</button><button data-tab="lock" class="hide">ロック</button></div>
 </header>
 <main>
   <div id="noKey" class="blocked hide"></div>
@@ -170,7 +170,7 @@
     </div>
   </div>
 
-  <!-- スライムの呼び出し -->
+  <!-- スクイーズの呼び出し -->
   <div id="tSlime" class="hide">
     <div class="panel">
       <div class="big" id="bigNow">読み込み中…</div>
@@ -194,11 +194,13 @@
     </div>
     <div class="panel">
       <details>
-        <summary>受付の状態・1 回の人数を変える</summary>
+        <summary>受付の状態・1 回の人数・最後の番号を変える</summary>
         <div class="step">受付の状態</div>
         <div class="seg" id="stSeg"><button data-st="before">呼び出し前</button><button data-st="open">受付中</button><button data-st="closed">本日終了</button></div>
         <div class="step">1 回の人数</div>
         <div class="row"><input type="number" id="cap" min="1" max="50" inputmode="numeric"><button id="capBtn">変える</button></div>
+        <div class="step">呼び出す最後の番号（予備のカードを配ったら上げる）</div>
+        <div class="row"><input type="number" id="maxN" min="1" inputmode="numeric"> 番まで<button id="maxBtn">変える</button></div>
       </details>
       <details style="margin-top:10px">
         <summary>体験済みの番号（<span id="doneCount">0</span> 人）</summary>
@@ -211,7 +213,7 @@
   <div id="tLock" class="hide">
     <div class="panel">
       <h2>ブースの PC の管理者ロック</h2>
-      <p class="note" style="margin-top:0">ロック中の PC では、撮影の操作画面（とスライムの呼び出し・案内モニター）以外は開けません。数秒〜10 秒ほどで PC に反映します。</p>
+      <p class="note" style="margin-top:0">ロック中の PC では、撮影の操作画面（とスクイーズの呼び出し・案内モニター）以外は開けません。数秒〜10 秒ほどで PC に反映します。</p>
       <div class="row"><button class="primary" id="lockAll" style="background:#b3261e;border-color:#b3261e">すべてロック</button><button class="primary" id="unlockAll">すべて解除</button></div>
       <div id="lockList" style="margin-top:12px"></div>
       <p class="note">PC で解除パスワードを入れたり、PC の「押すとロック」を押したりした場合は、その PC だけ切り替わります（ここには出ません）。あとから操作したほうが優先されるので、ここでロックすればすぐロックに戻ります。</p>
@@ -284,7 +286,7 @@ async function call(body, ms = 15000) {
     const r = await fetch(API, { method: 'POST', body: JSON.stringify(Object.assign({ key: KEY }, body)), signal: ctl.signal });
     const j = await r.json();
     if (!j.ok && KEY_ERR[j.error] && j.error !== 'not_allowed') noKey(KEY_ERR[j.error]);
-    if (!j.ok && j.error === 'quota') msg('Google の 1 日の上限に達したため、回復するまでこの画面は使えません。撮影は PC で直接操作し、スライムは口頭で呼び出してください。', 'err');
+    if (!j.ok && j.error === 'quota') msg('Google の 1 日の上限に達したため、回復するまでこの画面は使えません。撮影は PC で直接操作し、スクイーズは口頭で呼び出してください。', 'err');
     return j;
   } finally { clearTimeout(t); }
 }
@@ -305,7 +307,7 @@ function openTab(t) {
 }
 document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => openTab(b.dataset.tab));
 
-// ---- スライムの呼び出し
+// ---- スクイーズの呼び出し
 let S = null, lateSel = new Set(), absentSel = new Set(), busy = false;
 function ranges(nums) {
   const a = [...nums].sort((x, y) => x - y), out = [];
@@ -331,14 +333,15 @@ function cycText(S) {
 }
 function draw() {
   if (!S) return;
-  if (!S.max) { $('bigNow').innerHTML = '<small>スライム券つきカードが設定されていません</small>'; return; }
+  if (!S.max) { $('bigNow').innerHTML = '<small>スクイーズ作りつきカードが設定されていません</small>'; return; }
   const stName = { before: '呼び出し前', open: '受付中', closed: '本日終了' }[S.st];
   $('bigNow').innerHTML = S.cur.length ? `${ranges(S.cur)} 番 <small>をお呼び出し中</small>`
     : (S.upto ? `${S.upto} 番 <small>までお呼び出し済み</small>` : '<small>まだ誰も呼んでいません</small>');
-  $('sum').innerHTML = `${stName}　／　体験済み ${S.done.length} 人　まだ来ていない ${S.wait.length} 人　まだ呼んでいない ${S.remaining} 人` +
+  $('sum').innerHTML = `${stName}　／　最後の番号 ${S.max} 番　体験済み ${S.done.length} 人　まだ来ていない ${S.wait.length} 人　まだ呼んでいない ${S.remaining} 人` +
     (S.wait.length ? `<br>まだ来ていない番号：<b>${ranges(S.wait)}</b>` : '') + `<br><span class="mid">${esc(cycText(S))}</span>`;
   document.querySelectorAll('#stSeg button').forEach(b => b.classList.toggle('on', b.dataset.st === S.st));
   if (document.activeElement !== $('cap')) $('cap').value = S.cap;
+  if (document.activeElement !== $('maxN')) { $('maxN').value = S.max; $('maxN').max = S.total || S.max; }
   $('doneCount').textContent = S.done.length; $('doneList').textContent = S.done.length ? ranges(S.done) : 'まだいません';
   const inRound = S.cur.length > 0;
   $('pNext').classList.toggle('hide', inRound); $('pCur').classList.toggle('hide', !inRound);
@@ -361,7 +364,7 @@ function draw() {
   } else {
     absentSel = new Set([...absentSel].filter(n => S.cur.includes(n)));
     $('curRound').textContent = S.round;
-    $('curSay').textContent = `「${ranges(S.cur)} 番の方、スライム作りのコーナーへお越しください」`;
+    $('curSay').textContent = `「${ranges(S.cur)} 番の方、スクイーズ作りのコーナーへお越しください」`;
     $('curChips').innerHTML = S.cur.map(n => {
       const late = (S.late || []).includes(n), ab = absentSel.has(n);
       return `<button class="chip${ab ? ' absent' : ''}${late ? ' late' : ''}" data-n="${n}">${n}<span class="tag">${ab ? '来ない' : (late ? '優先' : '')}</span></button>`;
@@ -401,6 +404,7 @@ $('finishBtn').onclick = async () => {
 };
 document.querySelectorAll('#stSeg button').forEach(b => b.onclick = () => op({ op: 'status', st: b.dataset.st }, () => '受付の状態を変えました'));
 $('capBtn').onclick = () => op({ op: 'cap', cap: +$('cap').value }, () => '1 回の人数を変えました');
+$('maxBtn').onclick = () => op({ op: 'max', max: +$('maxN').value }, () => `呼び出す最後の番号を ${+$('maxN').value} 番にしました`);
 
 // ---- 番号を調べる
 function hm(iso) { const d = new Date(iso); return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; }
@@ -426,7 +430,7 @@ $('lookBtn').onclick = async () => {
       <dt>写真</dt><dd>${photo}</dd>
       <dt>保存</dt><dd>${j.saves ? `${j.saves} 回` : 'まだ'}</dd>
       <dt>状態</dt><dd>${state}</dd>
-      ${sl ? `<dt>スライム</dt><dd class="${sl[0]}">${sl[1]}</dd>` : ''}
+      ${sl ? `<dt>スクイーズ</dt><dd class="${sl[0]}">${sl[1]}</dd>` : ''}
     </dl>`;
   } catch (e) { net('problem'); $('lookRes').innerHTML = '<p class="bad">通信できませんでした。もう一度押してください。</p>'; }
 };
