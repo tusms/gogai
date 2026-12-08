@@ -103,6 +103,10 @@
   <div id="tShoot" class="hide">
     <div class="panel">
       <div class="row" style="margin-top:0"><select id="rcPc" style="flex:1;font:inherit;font-size:15px;padding:8px;border:1px solid var(--line);border-radius:8px"></select><span id="rcOnline" class="note" style="margin:0"></span></div>
+      <div id="rcMyBox" class="hide" style="margin:6px 0 2px">
+        <div class="note" style="margin:0 0 4px">2 スペース（撮影は別々）：このスマホで撮るスペース</div>
+        <div class="seg" id="rcMySeg"><button data-s="1">スペース1</button><button data-s="2">スペース2</button></div>
+      </div>
       <div class="big" id="rcBig" style="margin-top:4px">読み込み中…</div>
       <div class="say hide" id="rcMsg"></div>
       <div id="rcSpaces" class="spgrid"></div>
@@ -522,6 +526,10 @@ async function rcLoad(full) {
 // PC の状態 → スペースの一覧（前の版の PC は spaces がないので、1 スペースとして読む）
 function rcSpaces(st) { return Array.isArray(st.spaces) && st.spaces.length ? st.spaces : [Object.assign({ n: 1 }, st)]; }
 let rcPickS = 1;          // ② でタイトル・背景を変えるスペース
+// 2 スペース（撮影は別々）のとき、このスマホが受け持つスペース（係 A はスペース 1、係 B はスペース 2 …）。スマホに覚えておく
+let rcMy = 1;
+try { rcMy = +localStorage.getItem('pb_rc_my') === 2 ? 2 : 1; } catch (e) { /* そのまま */ }
+function rcSep() { const pc = RC && RC.pcs.find(p => p.id === rcPcId()); return !!(pc && pc.online && pc.st && pc.st.sep); }
 let rcArmed = {};         // 撮り直し（撮影済みの写真を消す）の 2 回押し：スペース → 時刻
 function rcDraw() {
   if (!RC) return;
@@ -531,10 +539,17 @@ function rcDraw() {
   $('rcPc').parentElement.classList.toggle('hide', RC.pcs.length < 2);
   const pc = RC.pcs.find(p => p.id === rcPcId()) || RC.pcs[0], st = (pc && pc.st) || {};
   const on = !!(pc && pc.online), wait = rcBusy;
-  const S = on ? rcSpaces(st) : [], two = S.length === 2;
+  const sep = on && !!st.sep;
+  const S = on ? rcSpaces(st).filter(s => !sep || s.n === rcMy) : [], two = S.length === 2;
+  $('rcMyBox').classList.toggle('hide', !sep);
+  $('rcMySeg').querySelectorAll('button').forEach(b => {
+    b.classList.toggle('on', +b.dataset.s === rcMy);
+    b.onclick = () => { rcMy = +b.dataset.s; try { localStorage.setItem('pb_rc_my', String(rcMy)); } catch (e) { /* そのまま */ } rcDraw(); };
+  });
+  const counting = sep ? (S[0] && S[0].counting) || 0 : st.counting;
   let big;
   if (!on) big = '<small>PC の撮影画面とつながっていません（PC で撮影画面を開いてください）</small>';
-  else if (st.counting) big = `撮影まで ${st.counting}`;
+  else if (counting) big = `撮影まで ${counting}`;
   else if (S.some(s => s.preview)) big = '<small>仕上がりを確認して、スペースごとに「決定」か「撮り直す」</small>';
   else if (S.some(s => s.number != null)) big = '';
   else big = '<small>カード待ち（QR を読むか、番号を入れてください）</small>';
@@ -555,23 +570,25 @@ function rcDraw() {
     else if (s.pin) btns = `<div class="ds">${esc(s.pinMsg || '')}</div><button data-c="pinre" data-s="${s.n}">もう一度確認</button><button data-c="pinskip" data-s="${s.n}">確認せずに撮影へ</button>`;
     else if (s.dup) btns = `<div class="ds">${esc(s.other || 'このカードは撮影済みです。')}</div><button data-c="redo" data-s="${s.n}" ${rcArmed[s.n] ? 'style="background:var(--warn);color:#fff;border-color:var(--warn)"' : ''}>${rcArmed[s.n] ? '本当に消して撮り直す（もう一度）' : '撮り直す（今の写真を消す）'}</button>`;
     if (has && !s.busy && !s.preview) btns += `<button data-c="cancel" data-s="${s.n}">取り消し</button>`;
-    return `<div class="spc ${cls}">${two ? `<span class="h">スペース${s.n}</span>` : ''}<div class="n">${has ? 'No.' + esc(s.number) : '―'}</div>` +
+    return `<div class="spc ${cls}">${two || sep ? `<span class="h">スペース${s.n}${sep ? '（このスマホ）' : ''}</span>` : ''}<div class="n">${has ? 'No.' + esc(s.number) : '―'}</div>` +
       `<div class="st ${cls === 'ready' ? 'good' : cls === 'warn' ? 'mid' : ''}">${stt}</div><div class="ds">${ds}</div>${btns}</div>`;
   }).join('') + (on && S.some(s => !s.cam) ? `<div class="bad" style="grid-column:1/-1;font-size:13px">${S.filter(s => !s.cam).map(s => two ? 'スペース' + s.n : '').join('・')} PC のカメラの映像がありません</div>` : '');
   $('rcSpaces').querySelectorAll('button[data-c]').forEach(b => b.onclick = () => rcSpaceBtn(b.dataset.c, +b.dataset.s));
   $('rcSpaces').querySelectorAll('button').forEach(b => { b.disabled = wait; });
   // ① カード
   const empty = S.filter(s => s.number == null && !s.busy && !s.preview).length;
-  $('rcCardNote').textContent = two ? '（読んだ順に、空いているスペースへ：スペース1 → 2）' : '';
+  $('rcCardNote').textContent = two ? '（読んだ順に、空いているスペースへ：スペース1 → 2）' : sep ? `（スペース${rcMy}へ）` : '';
   $('rcScan').disabled = $('rcNumBtn').disabled = !on || wait || !empty;
   $('rcScan').textContent = on && !empty ? (two ? '両方のスペースにカードが入っています' : 'カードが入っています（取り消すと次を読めます）') : 'カードの QR を読む';
   // ③ 撮影・④ 決定
   const ready = S.filter(s => s.number != null && s.step === 3 && !s.preview && !s.busy);
-  $('rcShoot').disabled = !on || wait || !ready.length || !!st.counting;
-  $('rcShoot').textContent = st.counting ? `撮影まで ${st.counting}` : two && ready.length ? `📸 撮影（3 秒後）：${ready.map(s => 'スペース' + s.n).join('・')}` : '📸 撮影（3 秒後）';
+  $('rcShoot').disabled = !on || wait || !ready.length || !!counting;
+  $('rcShoot').textContent = counting ? `撮影まで ${counting}` : sep ? `📸 スペース${rcMy}を撮影（3 秒後）`
+    : two && ready.length ? `📸 撮影（3 秒後）：${ready.map(s => 'スペース' + s.n).join('・')}` : '📸 撮影（3 秒後）';
   $('rcOkAll').classList.toggle('hide', !(two && S.filter(s => s.preview).length === 2));
   $('rcOkAll').disabled = wait;
   $('rcCancel').disabled = !on || wait;
+  $('rcCancel').textContent = sep ? `やめて最初にもどる（スペース${rcMy}）` : 'やめて最初にもどる（全部）';
   // ② タイトル・背景（2 スペースのときは、どちらのスペースを変えるか選ぶ）
   const pickable = S.filter(s => s.number != null && s.step >= 2);
   if (!pickable.some(s => s.n === rcPickS) && pickable.length) rcPickS = pickable[0].n;
@@ -621,16 +638,17 @@ function rcScanCard(second) {
   openScanner(second ? '2 枚目のカード（スペース2）を枠に入れてください。1 組だけなら閉じてください' : '参加者のカードの QR を枠に入れてください', data => {
     if (!tokenOf(data)) return msg('フォトブースのカードの QR ではありません', 'err');
     const pc = RC && RC.pcs.find(p => p.id === rcPcId()), S = rcSpaces((pc && pc.st) || {});
+    if (rcSep()) return rcSend('card', { q: data, s: rcMy });   // 別々のときは、このスマホのスペースへ
     const both = !second && S.length === 2 && S.every(s => s.number == null && !s.preview && !s.busy);
     rcSend('card', { q: data });
     if (both) setTimeout(() => rcScanCard(true), 600);   // 2 スペースで両方空いていたら、続けて 2 枚目を読む
   });
 }
 $('rcScan').onclick = () => rcScanCard(false);
-$('rcNumBtn').onclick = () => { const n = $('rcNum').value.trim(); if (!/^\d{1,4}$/.test(n)) return msg('番号を数字で入れてください', 'err'); rcSend('card', { q: n }); $('rcNum').value = ''; };
-$('rcShoot').onclick = () => rcSend('shoot');
+$('rcNumBtn').onclick = () => { const n = $('rcNum').value.trim(); if (!/^\d{1,4}$/.test(n)) return msg('番号を数字で入れてください', 'err'); rcSend('card', rcSep() ? { q: n, s: rcMy } : { q: n }); $('rcNum').value = ''; };
+$('rcShoot').onclick = () => rcSend('shoot', rcSep() ? { s: rcMy } : null);
 $('rcOkAll').onclick = () => rcSend('ok');
-$('rcCancel').onclick = () => rcSend('cancel');
+$('rcCancel').onclick = () => rcSend('cancel', rcSep() ? { s: rcMy } : null);
 
 // ---- 受付（受付係のスマホ）：参加者のカードで、パスワード・タイトル・背景を決める
 let DK = null, dkToken = '', dkHl = null, dkBg = null;
