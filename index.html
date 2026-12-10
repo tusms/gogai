@@ -89,27 +89,46 @@
   .slime.now .sn { color:#b85c00; }
   .slime .st { font-size:12px; color:var(--muted); margin-top:4px; }
   .slime button { width:auto; font-size:14px; font-weight:normal; padding:6px 14px; margin-top:8px; background:#fff; color:#b85c00; border-color:#e0a050; }
-  /* ===== こども用（スクイーズ作りつきカード）：カードと同じ丸い文字・オレンジとピンク・やさしい言葉＋ふりがな ===== */
-  body.kids { --blue:#e0507f; font-family:"M PLUS Rounded 1c","Hiragino Maru Gothic ProN","Hiragino Sans","Yu Gothic",sans-serif; }
-  body.kids main { border-top:6px solid #f0801e; }
-  body.kids h1 { color:#e0507f; font-size:24px; font-weight:800; }
-  body.kids p, body.kids .opt small { line-height:1.9; }
+  /* ===== 見た目（大人用・こども用とも）：カードと同じ丸い太めの文字・オレンジとピンク。こども用（body.kids）はふりがなボタンが付く ===== */
+  body.pop { --blue:#e0507f; font-family:"M PLUS Rounded 1c","Hiragino Maru Gothic ProN","Hiragino Sans","Yu Gothic",sans-serif; }
+  body.pop main { border-top:6px solid #e0507f; }
+  body.kids main { border-top-color:#f0801e; }   /* オレンジはスクイーズ作り（こども用）だけ */
+  body.pop h1 { color:#e0507f; font-size:24px; font-weight:800; }
+  body.pop p, body.pop .opt small { line-height:1.9; }
   body.kids ruby { ruby-align:center; }
   body.kids ruby rt { font-size:.48em; font-weight:bold; letter-spacing:-.04em; }
-  body.kids label, body.kids button, body.kids h1 { line-height:1.9; }
-  body.kids button { border-radius:999px; }
-  body.kids .howto, body.kids .tip { border-color:#f6c3d4; background:#fff3f7; }
-  body.kids .slime { border-width:3px; border-radius:16px; font-size:16px; }
-  body.kids .slime .sh { font-size:15px; }
-  body.kids .slime .sn { font-size:24px; }
+  body.pop label, body.pop button, body.pop h1 { line-height:1.9; }
+  body.pop button { border-radius:999px; }
+  body.pop .howto, body.pop .tip { border-color:#f6c3d4; background:#fff3f7; }
+  body.pop .slime { border-width:3px; border-radius:16px; font-size:16px; }
+  body.pop .slime .sh { font-size:15px; }
+  body.pop .slime .sn { font-size:24px; }
   body.kids:not(.furi) ruby rt { display:none; }   /* ふりがなは、ボタンで出したときだけ */
   #furiBtn { display:none; }
   body.kids #furiBtn { display:block; width:auto; margin:0 0 12px auto; padding:10px 18px; font-size:16px; font-weight:800; border-radius:999px; border:3px solid #f0801e; background:#fff3e6; color:#d4650a; box-shadow:0 2px 0 #f0801e; }
   body.kids.furi #furiBtn { background:#f0801e; color:#fff; }
-  body.kids #loadText, body.kids .muted { color:#555; }
+  body.pop #loadText, body.pop .muted { color:#555; }
+  /* ===== アンケート（任意） ===== */
+  .sv { border:2px solid #f6c3d4; background:#fff8fb; border-radius:14px; padding:14px 14px 16px; margin-top:22px; }
+  .sv h2 { font-size:18px; margin:0 0 4px; color:var(--blue); }
+  .sv .q { font-weight:bold; margin:16px 0 6px; line-height:1.6; }
+  .sv .q small { font-weight:normal; color:var(--muted); }
+  .sv .sc { display:flex; gap:5px; }
+  .sv .sc button { flex:1; width:auto; min-width:0; margin:0; padding:10px 0; font-size:16px; background:#fff; color:var(--blue); border:1.5px solid var(--blue); border-radius:10px; }
+  .sv .sc button.on { background:var(--blue); color:#fff; }
+  .sv .sc.face button { font-size:26px; padding:6px 0; border-color:#f0b0c6; }
+  .sv .sc.face button.on { background:#ffe0ec; border-color:var(--blue); border-width:3px; }
+  .sv .ends { display:flex; justify-content:space-between; font-size:12px; color:var(--muted); margin-top:3px; }
+  .sv .chips { display:flex; flex-wrap:wrap; gap:6px; }
+  .sv .chips button { width:auto; margin:0; padding:8px 12px; font-size:14px; font-weight:normal; background:#fff; color:#333; border:1.5px solid #ccc; border-radius:999px; }
+  .sv .chips button.on { background:var(--blue); color:#fff; border-color:var(--blue); font-weight:bold; }
+  .sv textarea { width:100%; font:inherit; font-size:16px; padding:8px 10px; border:1px solid var(--line); border-radius:8px; min-height:80px; }
+  .sv .thanks { font-size:17px; font-weight:bold; color:var(--blue); text-align:center; margin:6px 0; }
 </style>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;700;800&display=swap">
 </head>
-<body>
+<body class="pop">
 <div id="fx" aria-hidden="true"><canvas id="fxCv"></canvas><div id="fxText">作成中</div></div>
 <main>
   <button type="button" id="furiBtn" aria-pressed="false">ふりがな を ひょうじ する</button>
@@ -206,6 +225,8 @@
       Android：表示されたメニューから保存先を選んでください。「ダウンロード」でも保存できます。
     </div>
     <p class="muted" id="expText" style="margin-top:14px"></p>
+    <!-- アンケート（任意）。中身は drawSurvey が作る -->
+    <section class="sv" id="sv"></section>
   </div>
 
   <p class="muted" style="margin-top:28px">これは記念の号外です。写真データは受け取り期間が終わったあとに削除します。</p>
@@ -235,7 +256,7 @@ const KIDS_RUBY = {"作成中":[["作成中","さくせいちゅう"]],"記念":
 const KIDS_RE = new RegExp(Object.keys(KIDS_RUBY).sort((a, b) => b.length - a.length)
   .map(k => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'g');
 function kidsNode(root) {
-  const skip = el => el.closest && el.closest('ruby,script,style,video,canvas');
+  const skip = el => el.closest && el.closest('ruby,script,style,video,canvas,.noruby');
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   const nodes = [];
   while (walker.nextNode()) nodes.push(walker.currentNode);
@@ -265,9 +286,6 @@ function setKids(on) {
   if (!on || KIDS) return;
   KIDS = true;
   document.body.classList.add('kids');
-  const l = document.createElement('link');   // 丸い文字（カードと同じ M PLUS Rounded 1c）
-  l.rel = 'stylesheet'; l.href = 'https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;700;800&display=swap';
-  document.head.appendChild(l);
   const fb = document.getElementById('furiBtn');   // ふりがなは はじめは出さない。ボタンで出す／消す（えらんだものは覚えておく）
   const furi = on2 => {
     document.body.classList.toggle('furi', on2);
@@ -850,8 +868,95 @@ async function login(pin) {
     loadPdf();   // 押したときにすぐ保存できるよう、先に読み込んでおく
     await fx.finish();   // キューブを放ち、光が画面を覆うまで待つ
     view('vGet'); window.scrollTo(0, 0);
+    drawSurvey();
     fx.reveal();
   } catch (err) { fx.cancel(); showRetry(() => login(pin)); }
+}
+// ======================================================== アンケート（任意。写真を受け取ったあとに出す）
+//   大人用カード … 大人向けの質問。スクイーズ作りつきカード … まず「答えるのはだれ？」を選び、
+//   お子さん本人ならひらがなの短い質問（顔をえらぶ）、保護者の方なら大人向けの質問＋スクイーズ作りの満足度
+//   答えは カード番号といっしょに記録する（名前などは聞かない）。どの質問も答えなくてよい
+const SV = { who: null, a: {}, sent: false };
+const IMPS = [['up2', 'とてもよくなった'], ['up1', '少しよくなった'], ['same', '変わらない'], ['down', '悪くなった'], ['na', 'わからない・知らなかった']];
+const FACES = [[5, '😆'], [4, '🙂'], [3, '😐'], [2, '🙁'], [1, '😢']];
+function svScale(key, lo, hi, left, right) {
+  let b = '';
+  for (let i = lo; i <= hi; i++) b += `<button type="button" data-k="${key}" data-v="${i}">${i}</button>`;
+  return `<div class="sc">${b}</div><div class="ends"><span>${lo}：${left}</span><span>${hi}：${right}</span></div>`;
+}
+function svFaces(key, hi, lo) {
+  return `<div class="sc face">${FACES.map(([v, f]) => `<button type="button" data-k="${key}" data-v="${v}" aria-label="${v}">${f}</button>`).join('')}</div>` +
+    `<div class="ends"><span>${hi}</span><span>${lo}</span></div>`;
+}
+function svChips(key, list) {
+  return `<div class="chips">${list.map(([v, t]) => `<button type="button" data-k="${key}" data-v="${v}">${t}</button>`).join('')}</div>`;
+}
+const SV_NOTE = '<p class="muted" style="font-size:12px;margin:12px 0 0">回答は集計して、ブースの振り返りと今後の企画に使います。カードの番号といっしょに記録しますが、お名前などはうかがいません。</p>';
+function svAdult(parent) {
+  return `<div class="noruby"><h2>アンケートにご協力ください</h2>
+    <p class="muted" style="margin:0">${parent ? '保護者の方へ。' : ''}1 分ほどで終わります。答えたい質問だけで大丈夫です。</p>
+    <p class="q">記念号外フォトは、いかがでしたか？</p>${svScale('sat', 1, 5, 'とても不満', 'とても満足')}
+    ${parent ? `<p class="q">スクイーズ作りは、いかがでしたか？<br><small>お子さまのご様子から</small></p>${svScale('sq', 1, 5, 'とても不満', 'とても満足')}` : ''}
+    <p class="q">このフォトブースを、ご家族やお友だちにすすめたいと思いますか？</p>${svScale('nps', 0, 10, 'まったく思わない', 'とても思う')}
+    <p class="q">今日の体験で、TUBC への印象は変わりましたか？</p>${svChips('tubc', IMPS)}
+    <p class="q">今日の体験で、日刊工業新聞への印象は変わりましたか？</p>${svChips('nikkan', IMPS)}
+    <p class="q">ご感想があれば、お聞かせください <small>（任意）</small></p>
+    <textarea id="svText" maxlength="300" placeholder="自由にお書きください"></textarea>
+    <p class="err" id="svErr"></p>
+    <button type="button" id="svSend" disabled>アンケートを送る</button>${SV_NOTE}</div>`;
+}
+function svKid() {
+  return `<h2>アンケート</h2>
+    <p class="muted" style="margin:0">こたえたい ものだけで いいよ。</p>
+    <p class="q">きねんごうがい の しゃしん は どうだった？</p>${svFaces('sat', 'とても よかった', 'よくなかった')}
+    <p class="q">スクイーズづくり は たのしかった？</p>${svFaces('sq', 'とても たのしかった', 'たのしくなかった')}
+    <p class="q">また やってみたい？</p>${svChips('again', [['yes', 'やりたい！'], ['maybe', 'わからない'], ['no', 'もういい']])}
+    <p class="q">かんそう を おしえてね <small>（かかなくても だいじょうぶ）</small></p>
+    <textarea id="svText" maxlength="300" placeholder="たのしかった こと など"></textarea>
+    <p class="err" id="svErr"></p>
+    <button type="button" id="svSend" disabled>おくる</button>
+    <p class="muted" style="font-size:12px;margin:12px 0 0">こたえは、つぎの イベント を もっと たのしく するために つかいます。</p>`;
+}
+function drawSurvey() {
+  const el = $('sv');
+  if (!el) return;
+  if (SV.sent || (info && info.q)) {
+    el.innerHTML = KIDS && SV.who === 'kid' ? '<p class="thanks">こたえて くれて ありがとう！</p>' :
+      '<p class="thanks noruby">アンケートにご協力いただき、ありがとうございました。</p>';
+    return;
+  }
+  if (KIDS && !SV.who) {
+    el.innerHTML = `<h2>アンケート</h2><p class="q" style="margin-top:6px">こたえるのは だれですか？</p>
+      <div class="who"><button type="button" data-who="kid">おこさん（じぶんで こたえる）</button>
+      <button type="button" class="sub noruby" data-who="parent">保護者の方</button></div>`;
+    el.querySelectorAll('[data-who]').forEach(b => b.onclick = () => { SV.who = b.dataset.who; SV.a = {}; drawSurvey(); });
+    return;
+  }
+  if (!SV.who) SV.who = 'adult';
+  el.innerHTML = SV.who === 'kid' ? svKid() : svAdult(SV.who === 'parent');
+  if (KIDS) el.insertAdjacentHTML('beforeend', '<button type="button" class="sub" id="svBack" style="font-size:14px;padding:8px">こたえる人を えらびなおす</button>');
+  const ready = () => { $('svSend').disabled = !(Object.keys(SV.a).length || $('svText').value.trim()); };
+  el.querySelectorAll('button[data-k]').forEach(b => b.onclick = () => {
+    const k = b.dataset.k, v = b.dataset.v, same = String(SV.a[k]) === v;
+    el.querySelectorAll(`button[data-k="${k}"]`).forEach(x => x.classList.remove('on'));
+    if (same) delete SV.a[k]; else { SV.a[k] = /^\d+$/.test(v) ? +v : v; b.classList.add('on'); }   // もう一度押すと取り消し
+    ready();
+  });
+  $('svText').oninput = ready;
+  if ($('svBack')) $('svBack').onclick = () => { SV.who = null; SV.a = {}; drawSurvey(); };
+  $('svSend').onclick = async () => {
+    const btn = $('svSend');
+    btn.disabled = true; $('svErr').textContent = '';
+    const label = btn.textContent; btn.textContent = SV.who === 'kid' ? 'おくっています…' : '送っています…';
+    try {
+      const j = await call({ action: 'survey', pin: PIN, a: Object.assign({ who: SV.who, text: $('svText').value.trim() }, SV.a) }, 20000);
+      if (!j.ok) throw new Error(j.error);
+      SV.sent = true; drawSurvey();
+    } catch (e) {
+      $('svErr').textContent = SV.who === 'kid' ? 'おくれませんでした。もう いちど おしてね。' : '送れませんでした。もう一度お試しください。';
+      btn.textContent = label; btn.disabled = false;
+    }
+  };
 }
 let pdfBusy = false;
 async function loadPdf() {

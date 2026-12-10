@@ -74,6 +74,10 @@
   .spc .ds { font-size:12px; color:#333; line-height:1.5; margin-top:4px; word-break:break-all; }
   .spc button { width:100%; margin-top:6px; padding:9px 6px; font-size:14px; }
   .spc .okbtn { color:#fff; font-weight:bold; }
+  /* 決定は大きく、撮り直すは小さく離して（押しまちがい防止） */
+  .spc button.okbig { padding:20px 6px; font-size:22px; font-weight:900; margin-top:8px; }
+  .spc button.retake { width:auto; display:block; margin:18px auto 0; padding:6px 14px; font-size:13px; background:#fff; color:#555; border:1px solid #bbb; }
+  #rcOkAll { padding:20px !important; font-size:20px !important; font-weight:900; }
   .ready { text-align:center; padding:8px 0; }
   .ready .mark { font-size:54px; color:var(--ok); line-height:1; }
   #dkCanvas { width:100%; border-radius:6px; border:1px solid var(--line); background:#eee; display:block; margin:6px 0; }
@@ -582,7 +586,7 @@ function rcDraw() {
     const ds = has && s.step >= 2 ? `タイトル：<b>${s.hl != null && rcHeads[s.hl] != null ? esc(rcHeads[s.hl]) : '未選択'}</b>${s.choice != null && s.choice === s.hl ? '（お客さん）' : ''}<br>` +
       `背景：<b>${esc(rcBgName(s.bg))}</b>${s.choiceBg != null && String(s.choiceBg === 'none' ? '' : s.choiceBg) === String(s.bg) ? '（お客さん）' : ''}` : '';
     let btns = '';
-    if (s.preview) btns = `<button class="primary okbtn" data-c="ok" data-s="${s.n}">決定</button><button data-c="retake" data-s="${s.n}">撮り直す</button>`;
+    if (s.preview) btns = `<button class="primary okbtn okbig" data-c="ok" data-s="${s.n}">✓ 決定</button><button class="retake" data-c="retake" data-s="${s.n}">撮り直す</button>`;
     else if (s.pin) btns = `<div class="ds">${esc(s.pinMsg || '')}</div><button data-c="pinre" data-s="${s.n}">もう一度確認</button><button data-c="pinskip" data-s="${s.n}">確認せずに撮影へ</button>`;
     else if (s.dup) btns = `<div class="ds">${esc(s.other || 'このカードは撮影済みです。')}</div><button data-c="redo" data-s="${s.n}" ${rcArmed[s.n] ? 'style="background:var(--warn);color:#fff;border-color:var(--warn)"' : ''}>${rcArmed[s.n] ? '本当に消して撮り直す（もう一度）' : '撮り直す（今の写真を消す）'}</button>`;
     if (has && !s.busy && !s.preview) btns += `<button data-c="cancel" data-s="${s.n}">取り消し</button>`;
