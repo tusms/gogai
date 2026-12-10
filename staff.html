@@ -181,20 +181,23 @@
       <div class="sum" id="sum"></div>
     </div>
     <div class="panel hide" id="pNext">
-      <h2>次の回を呼ぶ（第<span id="nextRound"></span>回）</h2>
-      <div class="step">① 呼ばれたけれど来なかった番号で、いま来ている人をタップ</div>
-      <div class="chips" id="waitChips"></div>
-      <div class="step">② 呼び出す番号</div>
+      <h2 id="nextTitle">次の回を始める</h2>
+      <div id="pCall">
+        <div class="step">① お呼び出し中の番号：来ていない人をタップ</div>
+        <div class="chips" id="callChips"></div>
+      </div>
+      <div id="pLate">
+        <div class="step">② 遅れて来た人：いま来ている人をタップ（空いた席に入る。なければ次に呼ぶ回の先頭へ）</div>
+        <div class="chips" id="waitChips"></div>
+      </div>
+      <div id="pAdd">
+        <div class="step">③ 一緒に体験する番号を足す（兄弟など）</div>
+        <div class="row"><input id="addIn" inputmode="numeric" placeholder="例：11 12"><button id="addClr">消す</button></div>
+      </div>
       <div class="say" id="plan"></div>
-      <button class="primary" id="startBtn">この番号を呼び出す</button>
-    </div>
-    <div class="panel hide" id="pCur">
-      <h2>第<span id="curRound"></span>回 お呼び出し中</h2>
-      <div class="say" id="curSay"></div>
-      <div class="step">来なかった番号をタップ（もう一度タップで戻す）</div>
-      <div class="chips" id="curChips"></div>
-      <button class="primary" id="finishBtn">この回を終える</button>
-      <p class="note">来た人は「体験済み」、来なかった人は「まだ来ていない番号」に入ります。</p>
+      <button class="primary" id="nextBtn">次の回を始める</button>
+      <button id="endBtn" class="hide" style="margin-top:8px;width:100%">体験中の回を終える（最後の回のあと）</button>
+      <p class="note">押すと、体験中の回は体験済みに、お呼び出し中の回のうち来た人で次の回が始まり、その次の回の人を呼び出します。</p>
     </div>
     <div class="panel">
       <details>
@@ -313,70 +316,81 @@ document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => openTab
 
 // ---- スクイーズの呼び出し
 let S = null, lateSel = new Set(), absentSel = new Set(), busy = false;
+const arr = a => Array.isArray(a) ? a : [];
 function ranges(nums) {
   const a = [...nums].sort((x, y) => x - y), out = [];
   for (let i = 0; i < a.length; i++) { let j = i; while (j + 1 < a.length && a[j + 1] === a[j] + 1) j++; out.push(i === j ? `${a[i]}` : `${a[i]}〜${a[j]}`); i = j; }
   return out.join('、');
 }
+// 「次の回を始める」を押したらどうなるか（サーバー側の next と同じ計算）
+function addNums() { return [...new Set(($('addIn').value.match(/\d+/g) || []).map(Number).filter(n => n >= 1))]; }
 function plan() {
-  const late = [...lateSel].sort((a, b) => a - b), k = Math.max(Math.min(S.cap - late.length, S.max - S.upto), 0), nw = [];
-  for (let i = 1; i <= k; i++) nw.push(S.upto + i);
-  return { late, nw };
+  const call = arr(S.call), play0 = arr(S.play), wait = arr(S.wait), prio0 = arr(S.prio), done = arr(S.done);
+  const absent = [...absentSel].filter(n => call.includes(n));
+  const late = [...lateSel].filter(n => wait.includes(n) || prio0.includes(n)).sort((a, b) => a - b);
+  const addRaw = addNums(), bad = addRaw.filter(n => done.includes(n) || play0.includes(n) || n > (S.total || S.max));
+  const add = addRaw.filter(n => !bad.includes(n) && !call.includes(n) && !late.includes(n));
+  const came = call.filter(n => !absent.includes(n));
+  const seats = Math.max(S.cap - came.length, 0);
+  const lateIn = late.slice(0, seats), lateOut = late.slice(seats);
+  const play = came.concat(lateIn, add);
+  const prio = prio0.filter(n => !late.includes(n) && !add.includes(n)).concat(lateOut);
+  const pulled = new Set([...arr(S.pulled), ...add.filter(n => n > S.upto)]);
+  const grp = prio.slice(0, S.cap); let u = S.upto;
+  while (grp.length < S.cap && u < S.max) { u++; if (pulled.has(u)) continue; grp.push(u); }
+  return { absent, late, add, bad, came, lateIn, lateOut, play, grp, finished: play0 };
 }
 
 // 1 サイクル（呼び出しボタン → 次の呼び出しボタン）の時間。押しまちがいなど、明らかにおかしい時間は平均から外してある
 function durText(sec) { sec = Math.round(sec); const m = Math.floor(sec / 60), s = sec % 60; return m >= 60 ? `${Math.floor(m / 60)}時間${m % 60}分` : (m ? `${m}分${s ? s + '秒' : ''}` : `${s}秒`); }
 function cycText(S) {
   const c = S && S.cyc;
-  if (!c || (!c.avg && c.last == null)) return '1 サイクルの時間：2 回目の呼び出しから計測します';
-  let t = '1 サイクル（呼び出し → 次の呼び出し）：' + (c.avg ? `平均 約${durText(c.avg)}（直近 ${c.n} 回）` : '平均はまだ出せません');
+  if (!c || (!c.avg && c.last == null)) return '1 回の時間：2 回目から計測（それまでは 10 分で計算）';
+  let t = '1 回の時間：' + (c.avg ? `平均 約${durText(c.avg)}（直近 ${c.n} 回）` : '平均はまだ出せません');
   if (c.last != null) t += `　前回 ${durText(c.last)}`;
   if (c.out) t += `　※おかしな時間 ${c.out} 回は平均から除外`;
-  if (c.avg && c.ls && S.st === 'open') { const d = new Date(c.ls + c.avg * 1000); t += `　次の呼び出しの目安 ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}ごろ`; }
+  if (c.avg && c.ls && S.st === 'open') { const d = new Date(c.ls + c.avg * 1000); t += `　次の回の目安 ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}ごろ`; }
   return t;
 }
 function draw() {
   if (!S) return;
   if (!S.max) { $('bigNow').innerHTML = '<small>スクイーズ作りつきカードが設定されていません</small>'; return; }
   const stName = { before: '呼び出し前', open: '受付中', closed: '本日終了' }[S.st];
-  $('bigNow').innerHTML = S.cur.length ? `${ranges(S.cur)} 番 <small>をお呼び出し中</small>`
-    : (S.upto ? `${S.upto} 番 <small>までお呼び出し済み</small>` : '<small>まだ誰も呼んでいません</small>');
-  $('sum').innerHTML = `${stName}　／　最後の番号 ${S.max} 番　体験済み ${S.done.length} 人　まだ来ていない ${S.wait.length} 人　まだ呼んでいない ${S.remaining} 人` +
-    (S.wait.length ? `<br>まだ来ていない番号：<b>${ranges(S.wait)}</b>` : '') + `<br><span class="mid">${esc(cycText(S))}</span>`;
+  const call = arr(S.call), play = arr(S.play), wait = arr(S.wait);
+  $('bigNow').innerHTML = (play.length ? `<small>体験中</small> ${ranges(play)} 番<br>` : '') +
+    (call.length ? `<small>お呼び出し中</small> ${ranges(call)} 番` : (S.upto ? `<small>${S.upto} 番までお呼び出し済み</small>` : '<small>まだ誰も呼んでいません</small>'));
+  $('sum').innerHTML = `${stName}　／　最後の番号 ${S.max} 番　体験済み ${arr(S.done).length} 人　まだ来ていない ${wait.length} 人　まだ呼んでいない ${S.remaining} 人` +
+    `<br><span class="mid">${esc(cycText(S))}</span>`;
   document.querySelectorAll('#stSeg button').forEach(b => b.classList.toggle('on', b.dataset.st === S.st));
   if (document.activeElement !== $('cap')) $('cap').value = S.cap;
   if (document.activeElement !== $('maxN')) { $('maxN').value = S.max; $('maxN').max = S.total || S.max; }
-  $('doneCount').textContent = S.done.length; $('doneList').textContent = S.done.length ? ranges(S.done) : 'まだいません';
-  const inRound = S.cur.length > 0;
-  $('pNext').classList.toggle('hide', inRound); $('pCur').classList.toggle('hide', !inRound);
-  if (!inRound) {
-    lateSel = new Set([...lateSel].filter(n => S.wait.includes(n)));
-    $('nextRound').textContent = S.round + 1;
-    $('waitChips').innerHTML = S.wait.length ? S.wait.map(n => `<button class="chip${lateSel.has(n) ? ' sel' : ''}" data-n="${n}">${n}<span class="tag">${lateSel.has(n) ? '来ている' : ''}</span></button>`).join('')
-      : '<span class="note">ありません</span>';
-    $('waitChips').querySelectorAll('.chip').forEach(b => b.onclick = () => {
-      const n = +b.dataset.n;
-      if (lateSel.has(n)) lateSel.delete(n); else if (lateSel.size < S.cap) lateSel.add(n); else return msg(`1 回の人数（${S.cap} 人）までしか選べません`, 'err');
-      draw();
-    });
-    const p = plan(), parts = [];
-    if (p.late.length) parts.push(`優先：${ranges(p.late)} 番（${p.late.length} 人）`);
-    if (p.nw.length) parts.push(`新しく：${ranges(p.nw)} 番（${p.nw.length} 人）`);
-    $('plan').innerHTML = parts.length ? parts.join('<br>') : (S.remaining ? '' : 'すべての番号を呼び出しました。');
-    if (S.st !== 'open') $('plan').innerHTML += '<br><span style="color:var(--warn)">「受付の状態」を「受付中」にすると呼び出せます。</span>';
-    $('startBtn').disabled = busy || S.st !== 'open' || !(p.late.length + p.nw.length);
-  } else {
-    absentSel = new Set([...absentSel].filter(n => S.cur.includes(n)));
-    $('curRound').textContent = S.round;
-    $('curSay').textContent = `「${ranges(S.cur)} 番の方、スクイーズ作りのコーナーへお越しください」`;
-    $('curChips').innerHTML = S.cur.map(n => {
-      const late = (S.late || []).includes(n), ab = absentSel.has(n);
-      return `<button class="chip${ab ? ' absent' : ''}${late ? ' late' : ''}" data-n="${n}">${n}<span class="tag">${ab ? '来ない' : (late ? '優先' : '')}</span></button>`;
-    }).join('');
-    $('curChips').querySelectorAll('.chip').forEach(b => b.onclick = () => { const n = +b.dataset.n; absentSel.has(n) ? absentSel.delete(n) : absentSel.add(n); draw(); });
-    $('finishBtn').textContent = `この回を終える（来た ${S.cur.length - absentSel.size} 人・来ない ${absentSel.size} 人）`;
-    $('finishBtn').disabled = busy;
-  }
+  $('doneCount').textContent = arr(S.done).length; $('doneList').textContent = arr(S.done).length ? ranges(S.done) : 'まだいません';
+
+  $('pNext').classList.remove('hide');
+  absentSel = new Set([...absentSel].filter(n => call.includes(n)));
+  lateSel = new Set([...lateSel].filter(n => wait.includes(n) || arr(S.prio).includes(n)));
+  const first = !play.length && !call.length;
+  $('nextTitle').textContent = first ? '最初の回を呼ぶ' : `次の回を始める（第${S.round + 1}回）`;
+  $('pCall').classList.toggle('hide', !call.length); $('pAdd').classList.toggle('hide', !call.length);
+  $('pLate').classList.toggle('hide', !wait.length);
+  $('callChips').innerHTML = call.map(n => `<button class="chip${absentSel.has(n) ? ' absent' : ''}" data-n="${n}">${n}<span class="tag">${absentSel.has(n) ? '来ない' : ''}</span></button>`).join('');
+  $('callChips').querySelectorAll('.chip').forEach(b => b.onclick = () => { const n = +b.dataset.n; absentSel.has(n) ? absentSel.delete(n) : absentSel.add(n); msg(''); draw(); });
+  $('waitChips').innerHTML = wait.map(n => `<button class="chip${lateSel.has(n) ? ' sel' : ''}" data-n="${n}">${n}<span class="tag">${lateSel.has(n) ? '来ている' : ''}</span></button>`).join('');
+  $('waitChips').querySelectorAll('.chip').forEach(b => b.onclick = () => { const n = +b.dataset.n; lateSel.has(n) ? lateSel.delete(n) : lateSel.add(n); msg(''); draw(); });
+  const p = plan(), L = [];
+  if (p.finished.length) L.push(`体験中の第${S.round}回（${ranges(p.finished)} 番）は、体験済みになります。`);
+  if (call.length) L.push(`<b>第${S.round + 1}回を ${p.play.length} 人で始めます</b>：${p.play.length ? ranges(p.play) + ' 番' : '（だれもいません）'}` +
+    `<br><span class="note" style="font-weight:normal">来た人 ${p.came.length}${p.lateIn.length ? `・遅れて来た人 ${p.lateIn.length}（${ranges(p.lateIn)}）` : ''}${p.add.length ? `・一緒に足す ${p.add.length}（${ranges(p.add)}）` : ''}${p.absent.length ? `／来ていない：${ranges(p.absent)} 番（まだ来ていないへ）` : ''}</span>`);
+  if (p.lateOut.length) L.push(`<span style="color:var(--orange)">席がないため、${ranges(p.lateOut)} 番は次に呼ぶ回の先頭に入ります。</span>`);
+  if (p.bad.length) L.push(`<span style="color:var(--warn)">足せない番号（体験済み・体験中・番号ちがい）：${ranges(p.bad)}</span>`);
+  L.push(p.grp.length ? `続けて呼び出す番号：<b>${ranges(p.grp)} 番</b>（${p.grp.length} 人）<br><span class="note" style="font-weight:normal">読み上げ例：「${ranges(p.grp)} 番の方、スクイーズ作りのコーナーの前でお待ちください。同じグループのお子さんも一緒にどうぞ」</span>`
+    : 'これ以上呼び出す番号はありません（すべて呼び出しました）。');
+  if (S.st !== 'open') L.push('<span style="color:var(--warn)">「受付の状態」を「受付中」にすると始められます。</span>');
+  $('plan').innerHTML = L.join('<br>');
+  $('nextBtn').textContent = first ? `最初の回を呼ぶ（${p.grp.length} 人）` : `次の回を始める（${p.play.length} 人）`;
+  $('nextBtn').disabled = busy || S.st !== 'open' || (first && !p.grp.length) || (!first && !p.play.length && !p.grp.length && !play.length);
+  $('endBtn').classList.toggle('hide', !(play.length && !call.length));
+  $('endBtn').disabled = busy;
 }
 async function load() {
   if (stopped || busy) return;
@@ -397,22 +411,24 @@ async function op(body, okText) {
   } catch (e) { msg('通信できませんでした。もう一度押してください（呼び出し状況を確かめてから）。', 'err'); net('problem'); return null; }
   finally { busy = false; draw(); }
 }
-$('startBtn').onclick = async () => {
+$('addIn').oninput = () => draw();
+$('addClr').onclick = () => { $('addIn').value = ''; draw(); };
+$('nextBtn').onclick = async () => {
   const p = plan();
-  const j = await op({ op: 'start', late: p.late }, j => `第${j.state.round}回を呼び出しました：${ranges([...j.late, ...j.new])} 番`);
-  if (j) { lateSel.clear(); absentSel.clear(); draw(); }
+  if (p.bad.length) return msg(`足せない番号があります：${ranges(p.bad)}`, 'err');
+  if (p.play.length > 15 && !confirm(`第${S.round + 1}回を ${p.play.length} 人で始めます。よろしいですか？`)) return;
+  const j = await op({ op: 'next', absent: p.absent, late: p.late, add: p.add },
+    j => (j.play.length ? `第${j.state.round}回を始めました（${j.play.length} 人）。` : '') + (j.call.length ? `${ranges(j.call)} 番を呼び出しました。` : ''));
+  if (j) { lateSel.clear(); absentSel.clear(); $('addIn').value = ''; draw(); }
 };
-$('finishBtn').onclick = async () => {
-  const j = await op({ op: 'finish', absent: [...absentSel] }, j => `この回を終えました（来た ${j.came.length} 人${j.absent.length ? `、来なかった：${ranges(j.absent)} 番` : ''}）`);
-  if (j) { absentSel.clear(); draw(); }
-};
+$('endBtn').onclick = () => op({ op: 'end' }, j => `体験中の回（${ranges(j.finished)} 番）を体験済みにしました`);
 document.querySelectorAll('#stSeg button').forEach(b => b.onclick = () => op({ op: 'status', st: b.dataset.st }, () => '受付の状態を変えました'));
 $('capBtn').onclick = () => op({ op: 'cap', cap: +$('cap').value }, () => '1 回の人数を変えました');
 $('maxBtn').onclick = () => op({ op: 'max', max: +$('maxN').value }, () => `呼び出す最後の番号を ${+$('maxN').value} 番にしました`);
 
 // ---- 番号を調べる
 function hm(iso) { const d = new Date(iso); return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; }
-const SLIME_ME = { done: ['good', '体験済み'], now: ['mid', 'お呼び出し中'], missed: ['bad', '呼んだが来ていない（次の回に優先）'], wait: ['', 'まだ呼んでいない'] };
+const SLIME_ME = { done: ['good', '体験済み'], play: ['good', '体験中'], call: ['mid', 'お呼び出し中（コーナーの前で待つ）'], next: ['mid', '次のお呼び出しの先頭'], now: ['mid', 'お呼び出し中'], missed: ['bad', '呼んだが来ていない（空いた席か、次に呼ぶ回へ）'], wait: ['', 'まだ呼んでいない'] };
 $('lookBtn').onclick = async () => {
   const n = $('lookN').value.replace(/[^0-9]/g, '');
   if (!n) return msg('番号を入れてください', 'err');
