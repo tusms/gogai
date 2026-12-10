@@ -345,10 +345,10 @@ function plan() {
 function durText(sec) { sec = Math.round(sec); const m = Math.floor(sec / 60), s = sec % 60; return m >= 60 ? `${Math.floor(m / 60)}時間${m % 60}分` : (m ? `${m}分${s ? s + '秒' : ''}` : `${s}秒`); }
 function cycText(S) {
   const c = S && S.cyc;
-  if (!c || (!c.avg && c.last == null)) return '1 回の時間：2 回目から計測（それまでは 10 分で計算）';
-  let t = '1 回の時間：' + (c.avg ? `平均 約${durText(c.avg)}（直近 ${c.n} 回）` : '平均はまだ出せません');
+  if (!c || (!c.avg && c.last == null)) return '1 回の時間：1 回目が終わると計測（それまでは 10 分で計算）';
+  let t = '1 回の時間：' + (c.avg ? `約${durText(c.avg)}（直近 5 回：はかった ${c.n} 回${c.dflt ? '＋10 分として ' + c.dflt + ' 回' : ''}）` : '平均はまだ出せません');
   if (c.last != null) t += `　前回 ${durText(c.last)}`;
-  if (c.out) t += `　※おかしな時間 ${c.out} 回は平均から除外`;
+  if (c.out) t += `　※おかしな時間 ${c.out} 回は 10 分として計算`;
   if (c.avg && c.ls && S.st === 'open') { const d = new Date(c.ls + c.avg * 1000); t += `　次の回の目安 ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}ごろ`; }
   return t;
 }
