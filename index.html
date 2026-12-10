@@ -109,6 +109,10 @@
   body.kids.furi #furiBtn { background:#f0801e; color:#fff; }
   body.pop #loadText, body.pop .muted { color:#555; }
   /* ===== アンケート（任意） ===== */
+  .hNum { display:inline-block; margin-left:10px; padding:1px 10px; border-radius:999px; background:var(--blue); color:#fff; font-size:.72em; vertical-align:middle; letter-spacing:.02em; }
+  .svLead { display:block; margin:10px 0 4px; padding:10px 12px; border:2px solid #f6c3d4; background:#fff8fb; border-radius:10px; color:#333; font-size:14px; line-height:1.7; text-decoration:none; }
+  .svLead b { display:block; color:var(--blue); margin-top:2px; }
+  .hNum.hide, .svLead.hide { display:none; }
   .sv { border:2px solid #f6c3d4; background:#fff8fb; border-radius:14px; padding:14px 14px 16px; margin-top:22px; }
   .sv h2 { font-size:18px; margin:0 0 4px; color:var(--blue); }
   .sv .q { font-weight:bold; margin:16px 0 6px; line-height:1.6; }
@@ -132,7 +136,7 @@
 <div id="fx" aria-hidden="true"><canvas id="fxCv"></canvas><div id="fxText">作成中</div></div>
 <main>
   <button type="button" id="furiBtn" aria-pressed="false">ふりがな を ひょうじ する</button>
-  <h1>記念号外の受け取り</h1>
+  <h1>記念号外の受け取り<span id="hNum" class="hNum hide"></span></h1>
   <div id="slimeBox" class="slime hide"></div>
   <div id="loading">
     <div id="loadAnim" class="hud"><svg id="hexSvg" viewBox="0 0 260 170" aria-hidden="true"></svg>
@@ -213,6 +217,7 @@
   <div id="vGet" class="hide">
     <p><b>No.<span id="num"></span></b> の記念号外です。</p>
     <div class="alert" data-adult>ご自身の写真でない場合は、保存せずに、すぐにブースの係の人に声をかけてください。</div>
+    <a class="svLead noruby hide" id="svLead" href="#sv">このページの下に、アンケート（1 分ほど・任意）があります。ご協力をお願いします。<b>アンケートへ ↓</b></a>
     <img class="preview" id="pv" alt="記念号外">
     <button id="saveJpg">写真として保存</button>
     <a class="dl" id="dlJpg" href="#">うまくいかないときは、ここからダウンロード</a>
@@ -615,6 +620,7 @@ async function start() {
   try { info = await call({ action: 'info' }); }
   catch (e) { return showRetry(start); }
   setKids(!!info.slime);   // スクイーズ作りつきカード（info.slime がある）なら、こども用の表示にする
+  if (info.number) { $('hNum').textContent = 'No.' + info.number; $('hNum').classList.remove('hide'); }   // 見出しの横に、いつもカードの番号を出す
   slimeAt = Date.now(); showSlime();
   if (info.state === 'invalid') return message('このQRコードは使用できません。<br>ご不明な点は、ブースの係の人にお申し付けください。');
   if (info.state === 'expired') return message('受け取り期間が終わりました。');
@@ -624,6 +630,7 @@ async function start() {
   view('vLogin');
 }
 $('reloadBtn').onclick = () => start();
+$('svLead').onclick = e => { e.preventDefault(); $('sv').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
 // 「パスワードを表示」：押すと 4 けたが見え、もう一度押すと隠す
 document.querySelectorAll('button.eye').forEach(b => b.onclick = () => {
   const ids = b.dataset.for.split(','), show = $(ids[0]).type === 'password';
@@ -909,7 +916,7 @@ function svChips(key, list) {
 const SV_NOTE = '<p class="muted" style="font-size:12px;margin:12px 0 0">このアンケートは、ブースを企画・運営する東京理科大学 経営学部 経営学科 新井研究室が行っています。回答は集計して、ブースの振り返りと今後の企画に使います。集計した結果は、日刊工業新聞社・TUBC と共有することがあります。カードの番号といっしょに記録しますが、お名前などはうかがいません。</p>';
 function svAdult(parent) {
   return `<div class="noruby"><h2>アンケートにご協力ください</h2>
-    <p class="muted" style="margin:0">${parent ? '保護者の方へ。' : ''}2 分ほどで終わります。答えたい質問だけで大丈夫です。</p>
+    <p class="muted" style="margin:0">${parent ? '保護者の方へ。' : ''}1 分ほどで終わります。答えたい質問だけで大丈夫です。</p>
     <p class="q">記念号外フォトは、いかがでしたか？</p>${svScale('sat', 1, 5, 'とても不満', 'とても満足')}
     ${parent ? `<p class="q">スクイーズ作りは、いかがでしたか？<br><small>お子さまのご様子から</small></p>${svScale('sq', 1, 5, 'とても不満', 'とても満足')}` : ''}
     <p class="q">記念号外フォトを、ご家族やお友だちにすすめたいと思いますか？</p>${svScale('nps', 0, 10, 'まったく思わない', 'とても思う')}
@@ -936,6 +943,7 @@ function svKid() {
 function drawSurvey() {
   const el = $('sv');
   if (!el) return;
+  $('svLead').classList.toggle('hide', !!(SV.sent || (info && info.q)));   // 上の案内（まだ答えていないときだけ）
   if (SV.sent || (info && info.q)) {
     el.innerHTML = KIDS && SV.who === 'kid' ? '<p class="thanks">こたえて くれて ありがとう！</p>' :
       '<p class="thanks noruby">アンケートにご協力いただき、ありがとうございました。</p>';
@@ -971,6 +979,7 @@ function drawSurvey() {
       const j = await call({ action: 'survey', pin: PIN, a: Object.assign({ who: SV.who, text: $('svText').value.trim() }, SV.a) }, 20000);
       if (!j.ok) throw new Error(j.error);
       SV.sent = true; drawSurvey();
+      el.scrollIntoView({ block: 'center' });
     } catch (e) {
       $('svErr').textContent = SV.who === 'kid' ? 'おくれませんでした。もう いちど おしてね。' : '送れませんでした。もう一度お試しください。';
       btn.textContent = label; btn.disabled = false;
