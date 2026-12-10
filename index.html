@@ -877,7 +877,22 @@ async function login(pin) {
 //   お子さん本人ならひらがなの短い質問（顔をえらぶ）、保護者の方なら大人向けの質問＋スクイーズ作りの満足度
 //   答えは カード番号といっしょに記録する（名前などは聞かない）。どの質問も答えなくてよい
 const SV = { who: null, a: {}, sent: false };
-const IMPS = [['up2', 'とてもよくなった'], ['up1', '少しよくなった'], ['same', '変わらない'], ['down', '悪くなった'], ['na', 'わからない・知らなかった']];
+// 答えを誘導しないよう、よい・悪いの選択肢の数をそろえる（5 段階）。
+// 前から知っていた人には「印象の変化」、今日はじめて知った人には「今日持った印象」を聞く（知っていたかの答えで出し分ける）
+const KNOWS = [['yes', '知っていた'], ['name', '名前だけ知っていた'], ['no', '知らなかった']];
+const CHG = [['up2', 'とてもよくなった'], ['up1', '少しよくなった'], ['same', '変わらない'], ['dn1', '少し悪くなった'], ['dn2', 'とても悪くなった']];
+const IMPR = [['g2', 'とてもよい'], ['g1', 'ややよい'], ['mid', 'どちらともいえない'], ['b1', 'やや悪い'], ['b2', 'とても悪い']];
+const INTS = [['up2', 'とても高まった'], ['up1', '少し高まった'], ['same', '変わらない'], ['dn1', '少し低くなった'], ['dn2', 'とても低くなった']];
+const ORG_NAME = { tubc: 'TUBC', nikkan: '日刊工業新聞' };
+const svOrg = k => `<p class="q">今日より前から、${ORG_NAME[k]}を知っていましたか？</p>${svChips('k' + k, KNOWS)}<div id="sub_${k}">${svOrgSub(k)}</div>`;
+function svOrgSub(k) {
+  const kn = SV.a['k' + k];
+  if (kn === 'yes' || kn === 'name') return `<p class="q">今日の体験で、${ORG_NAME[k]}の印象は変わりましたか？</p>${svChips(k, CHG)}`;
+  if (kn === 'no') return `<p class="q">今日の体験で、${ORG_NAME[k]}にどのような印象を持ちましたか？</p>${svChips('i' + k, IMPR)}`;
+  return '';
+}
+const svTus = () => `<p class="q">今日より前から、東京理科大学 経営学部 経営学科を知っていましたか？</p>${svChips('ktus', KNOWS)}
+    <p class="q">今日の体験で、東京理科大学 経営学部 経営学科への関心は変わりましたか？</p>${svChips('tus', INTS)}`;
 const FACES = [[5, '😆'], [4, '🙂'], [3, '😐'], [2, '🙁'], [1, '😢']];
 function svScale(key, lo, hi, left, right) {
   let b = '';
@@ -891,15 +906,16 @@ function svFaces(key, hi, lo) {
 function svChips(key, list) {
   return `<div class="chips">${list.map(([v, t]) => `<button type="button" data-k="${key}" data-v="${v}">${t}</button>`).join('')}</div>`;
 }
-const SV_NOTE = '<p class="muted" style="font-size:12px;margin:12px 0 0">回答は集計して、ブースの振り返りと今後の企画に使います。カードの番号といっしょに記録しますが、お名前などはうかがいません。</p>';
+const SV_NOTE = '<p class="muted" style="font-size:12px;margin:12px 0 0">このアンケートは、ブースを企画・運営する東京理科大学 経営学部 経営学科 新井研究室が行っています。回答は集計して、ブースの振り返りと今後の企画に使います。集計した結果は、日刊工業新聞社・TUBC と共有することがあります。カードの番号といっしょに記録しますが、お名前などはうかがいません。</p>';
 function svAdult(parent) {
   return `<div class="noruby"><h2>アンケートにご協力ください</h2>
-    <p class="muted" style="margin:0">${parent ? '保護者の方へ。' : ''}1 分ほどで終わります。答えたい質問だけで大丈夫です。</p>
+    <p class="muted" style="margin:0">${parent ? '保護者の方へ。' : ''}2 分ほどで終わります。答えたい質問だけで大丈夫です。</p>
     <p class="q">記念号外フォトは、いかがでしたか？</p>${svScale('sat', 1, 5, 'とても不満', 'とても満足')}
     ${parent ? `<p class="q">スクイーズ作りは、いかがでしたか？<br><small>お子さまのご様子から</small></p>${svScale('sq', 1, 5, 'とても不満', 'とても満足')}` : ''}
-    <p class="q">このフォトブースを、ご家族やお友だちにすすめたいと思いますか？</p>${svScale('nps', 0, 10, 'まったく思わない', 'とても思う')}
-    <p class="q">今日の体験で、TUBC への印象は変わりましたか？</p>${svChips('tubc', IMPS)}
-    <p class="q">今日の体験で、日刊工業新聞への印象は変わりましたか？</p>${svChips('nikkan', IMPS)}
+    <p class="q">記念号外フォトを、ご家族やお友だちにすすめたいと思いますか？</p>${svScale('nps', 0, 10, 'まったく思わない', 'とても思う')}
+    ${svOrg('tubc')}
+    ${svOrg('nikkan')}
+    ${svTus()}
     <p class="q">ご感想があれば、お聞かせください <small>（任意）</small></p>
     <textarea id="svText" maxlength="300" placeholder="自由にお書きください"></textarea>
     <p class="err" id="svErr"></p>
@@ -908,11 +924,11 @@ function svAdult(parent) {
 function svKid() {
   return `<h2>アンケート</h2>
     <p class="muted" style="margin:0">こたえたい ものだけで いいよ。</p>
-    <p class="q">きねんごうがい の しゃしん は どうだった？</p>${svFaces('sat', 'とても よかった', 'よくなかった')}
-    <p class="q">スクイーズづくり は たのしかった？</p>${svFaces('sq', 'とても たのしかった', 'たのしくなかった')}
-    <p class="q">また やってみたい？</p>${svChips('again', [['yes', 'やりたい！'], ['maybe', 'わからない'], ['no', 'もういい']])}
+    <p class="q">きねんごうがい の しゃしん は どうだった？</p>${svFaces('sat', 'とても よかった', 'ぜんぜん よくなかった')}
+    <p class="q">スクイーズづくり は どうだった？</p>${svFaces('sq', 'とても たのしかった', 'ぜんぜん たのしくなかった')}
+    <p class="q">また やってみたい？</p>${svChips('again', [['yes', 'やりたい'], ['maybe', 'わからない'], ['no', 'やりたくない']])}
     <p class="q">かんそう を おしえてね <small>（かかなくても だいじょうぶ）</small></p>
-    <textarea id="svText" maxlength="300" placeholder="たのしかった こと など"></textarea>
+    <textarea id="svText" maxlength="300" placeholder="おもったこと を じゆうに かいてね"></textarea>
     <p class="err" id="svErr"></p>
     <button type="button" id="svSend" disabled>おくる</button>
     <p class="muted" style="font-size:12px;margin:12px 0 0">こたえは、つぎの イベント を もっと たのしく するために つかいます。</p>`;
@@ -936,12 +952,15 @@ function drawSurvey() {
   el.innerHTML = SV.who === 'kid' ? svKid() : svAdult(SV.who === 'parent');
   if (KIDS) el.insertAdjacentHTML('beforeend', '<button type="button" class="sub" id="svBack" style="font-size:14px;padding:8px">こたえる人を えらびなおす</button>');
   const ready = () => { $('svSend').disabled = !(Object.keys(SV.a).length || $('svText').value.trim()); };
-  el.querySelectorAll('button[data-k]').forEach(b => b.onclick = () => {
+  el.onclick = e => {   // 選択肢（あとから出す質問の分も、ここでまとめて受ける）
+    const b = e.target.closest('button[data-k]'); if (!b) return;
     const k = b.dataset.k, v = b.dataset.v, same = String(SV.a[k]) === v;
     el.querySelectorAll(`button[data-k="${k}"]`).forEach(x => x.classList.remove('on'));
     if (same) delete SV.a[k]; else { SV.a[k] = /^\d+$/.test(v) ? +v : v; b.classList.add('on'); }   // もう一度押すと取り消し
+    const org = k.length > 1 && k[0] === 'k' && ORG_NAME[k.slice(1)] ? k.slice(1) : null;
+    if (org) { delete SV.a[org]; delete SV.a['i' + org]; $('sub_' + org).innerHTML = svOrgSub(org); }   // 知っていたかで、次の質問を出し分ける
     ready();
-  });
+  };
   $('svText').oninput = ready;
   if ($('svBack')) $('svBack').onclick = () => { SV.who = null; SV.a = {}; drawSurvey(); };
   $('svSend').onclick = async () => {
