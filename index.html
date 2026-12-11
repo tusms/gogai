@@ -408,6 +408,7 @@ function quotaMessage() {
 //   cyber … 文字の雨とレーダー。最後は走査線が画面を白く塗る（通信）
 //   press … 輪転機が回って紙に文字が刷られていく。最後は刷り上がった号外がこちらへ飛んでくる（新聞）
 //   flame … 黒に近い赤の中で炎がゆらめき、灯火が 1 つずつともって明るくなる。最後は炎の斬撃が走り、画面が明るくなる
+//   alert … 黒×紫×緑の警報（シールドはオレンジ）。六角形と光の輪のシールドが脈打ち、最後は光のビームが突き刺さって障壁が割れ、かけらが飛び散る
 //   通信中は「集める・ためる」動き、通信が終わったら（短くても最低 2 秒は見せる）「放つ」動き → 光が画面を覆う → 完成画面
 const Fx = (() => {
   const box = document.getElementById('fx'), cv = document.getElementById('fxCv'), ctx = cv.getContext('2d');
@@ -958,7 +959,165 @@ const Fx = (() => {
     cover: [255, 246, 232]
   };
 
-  const SCENES = [CUBE, CHARGE, LAB, CYBER, PRESS, FLAME];
+  // ---------------------------------------------------------------- 緊急迎撃（黒×紫×緑の警報。六角形と光の輪の障壁を、光のビームが突き破る）
+  const ALERT = {
+    label: '解析中', glowColor: '#b45cff',
+    bg: a => radialBg([[0, 'rgba(10,4,14,A)'], [0.6, 'rgba(3,1,5,A)'], [1, 'rgba(0,0,0,A)']], a),
+    WORDS: ['緊急', '迎撃', '作成中', '警告'],
+    init: st => { st.hits = []; st.shards = null; st.cracks = null; },
+    ready: () => true,
+    hexes(cx, cy, S) {   // 障壁の六角形（まるい範囲に並べる）
+      const r = S * 0.15, w = r * Math.sqrt(3), out = [];
+      for (let row = -8; row <= 8; row++) for (let col = -8; col <= 8; col++) {
+        const x = cx + col * w + (row % 2 ? w / 2 : 0), y = cy + row * r * 1.5;
+        const d = Math.hypot(x - cx, (y - cy) * 1.1);
+        if (d < S * 1.1) out.push({ x, y, d, r });
+      }
+      return out;
+    },
+    hexPath(x, y, r) { ctx.beginPath(); for (let i = 0; i < 6; i++) { const a = Math.PI / 6 + i * Math.PI / 3; ctx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); } ctx.closePath(); },
+    tape(y, h, off, a) {   // 黄色と黒のしま模様の帯（流れる）＋文字
+      ctx.save(); ctx.globalAlpha = a; ctx.globalCompositeOperation = 'source-over';
+      ctx.beginPath(); ctx.rect(0, y, W, h); ctx.clip();
+      ctx.fillStyle = '#9b4dff'; ctx.fillRect(0, y, W, h);
+      ctx.fillStyle = '#0a0412';
+      for (let x = -h * 2 + (off % (h * 2)); x < W + h * 2; x += h * 2) { ctx.beginPath(); ctx.moveTo(x, y + h); ctx.lineTo(x + h, y); ctx.lineTo(x + h * 1.8, y); ctx.lineTo(x + h * 0.8, y + h); ctx.fill(); }
+      ctx.fillStyle = '#0a0412'; ctx.fillRect(0, y + h * 0.28, W, h * 0.44);
+      ctx.fillStyle = '#62ff9a'; ctx.font = `900 ${h * 0.34}px "Yu Mincho","Hiragino Mincho ProN","Noto Serif JP",serif`; ctx.textBaseline = 'middle';
+      const t = '警告　作成中　WARNING　', tw = ctx.measureText(t).width;
+      for (let x = -tw + ((-off * 0.7) % tw); x < W; x += tw) ctx.fillText(t, x, y + h / 2);
+      ctx.restore();
+    },
+    hud(el, a) {   // 画面のはしの計器（数字・波形・目盛り）
+      ctx.save(); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = a;
+      ctx.strokeStyle = 'rgba(98,255,154,.8)'; ctx.fillStyle = 'rgba(98,255,154,.85)'; ctx.lineWidth = 1.2;
+      ctx.font = '11px monospace';
+      for (let i = 0; i < 5; i++) ctx.fillText(((el * (i + 3) * 7.13) % 9973 | 0).toString().padStart(4, '0') + '.' + (i * 37 % 100), 10, H * 0.2 + i * 14);
+      ctx.beginPath();
+      for (let x = 0; x <= 110; x += 3) ctx.lineTo(W - 120 + x, H * 0.22 + Math.sin(x / 7 + el / 120) * 8 * Math.sin(x / 30 + el / 900));
+      ctx.stroke();
+      for (let i = 0; i < 16; i++) { const h = 4 + ((Math.sin(i * 1.7 + el / 160) + 1) * 9); ctx.fillRect(W - 120 + i * 7, H * 0.32 - h, 4, h); }
+      ctx.restore();
+    },
+    bigWord(el, a) {   // 大きな明朝の文字が、ガン、ガンと切りかわる
+      const k = Math.floor(el / 520), t = (el % 520) / 520, w = this.WORDS[k % this.WORDS.length];
+      ctx.save(); ctx.globalCompositeOperation = 'source-over';
+      const sc = 1 + Math.max(0, 0.12 - t * 0.6);   // 出た瞬間だけ少し大きい
+      ctx.globalAlpha = a * (t < 0.08 ? 0.5 : 0.92) * (t > 0.85 ? (1 - t) / 0.15 : 1);
+      ctx.translate(W / 2, H * 0.17); ctx.scale(sc, sc);
+      const fs = Math.min(W / (w.length * 0.95), H * 0.11);
+      ctx.font = `900 ${fs}px "Yu Mincho","Hiragino Mincho ProN","Noto Serif JP",serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#fff'; ctx.shadowColor = '#a040ff'; ctx.shadowBlur = 18; ctx.fillText(w, 0, 0);
+      ctx.restore();
+    },
+    barrier(st, el, cx, cy, S, a, crack) {
+      const hx = st.hx || (st.hx = this.hexes(cx, cy, S));
+      const wave = (el / 700) % 1;   // 真ん中から広がる波紋
+      hx.forEach(h => {
+        const ring = Math.max(0, 1 - Math.abs(h.d / (S * 1.1) - wave) * 6);
+        let hit = 0;
+        st.hits.forEach(p => { const q = (el - p.t) / 500; if (q < 1) hit = Math.max(hit, (1 - q) * Math.max(0, 1 - Math.hypot(h.x - p.x, h.y - p.y) / (S * 0.45))); });
+        const edge = 1 - h.d / (S * 1.1);
+        this.hexPath(h.x, h.y, h.r * 0.93);
+        ctx.fillStyle = `rgba(255,${110 + 90 * ring + 60 * hit | 0},${20 + 60 * hit | 0},${(0.06 + 0.2 * ring + 0.4 * hit) * a * (0.4 + edge)})`; ctx.fill();   // シールドはオレンジ
+        ctx.strokeStyle = `rgba(255,${150 + 80 * ring + 25 * hit | 0},${50 + 100 * hit | 0},${(0.35 + 0.5 * ring + 0.6 * hit) * a * (0.3 + edge)})`; ctx.lineWidth = 1.6; ctx.stroke();
+      });
+      // 中心から外へ広がる、何重もの光の輪（障壁の層）
+      for (let i = 0; i < 4; i++) {
+        const q = ((el / 1100) + i / 4) % 1, rr = S * (0.15 + 1.0 * q);
+        ctx.strokeStyle = `rgba(255,150,30,${0.8 * (1 - q) * a})`; ctx.lineWidth = 7 * (1 - q) + 1.5;
+        ctx.beginPath(); ctx.ellipse(cx, cy, rr, rr * 0.91, 0, 0, Math.PI * 2); ctx.stroke();
+      }
+      glow(cx, cy, S * 1.3, 'rgba(255,110,20,A)', 'rgba(255,80,10,0)', 0.18 * a);
+      glow(cx, cy, S * 0.6, 'rgba(255,170,60,A)', 'rgba(255,150,40,0)', 0.1 * a);
+    },
+    gather(st, now, el, cx, cy, S) {
+      const a = Math.min(1, el / 300);
+      // 赤い警報の明滅
+      ctx.save(); ctx.globalCompositeOperation = 'source-over';
+      ctx.fillStyle = `rgba(110,20,200,${0.05 * (0.5 + 0.5 * Math.sin(el / 160)) * a})`; ctx.fillRect(0, 0, W, H);
+      ctx.restore();
+      this.barrier(st, el, cx, cy, S, a * Math.min(1, el / 700));
+      // 外から当たって、はね返される細い光線
+      if (Math.random() < 0.06 && el > 500) {
+        const t = R(0, Math.PI * 2), d = S * R(0.2, 0.9);
+        st.hits.push({ t: el, x: cx + Math.cos(t) * d, y: cy + Math.sin(t) * d * 0.9, sx: cx + Math.cos(t) * Math.max(W, H), sy: cy + Math.sin(t) * Math.max(W, H) });
+      }
+      st.hits = st.hits.filter(p => {
+        const q = (el - p.t) / 500; if (q > 1) return false;
+        if (q < 0.35) { ctx.strokeStyle = `rgba(210,170,255,${1 - q * 2})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(p.sx, p.sy); ctx.lineTo(p.x, p.y); ctx.stroke(); }
+        glow(p.x, p.y, S * 0.25 * (0.5 + q), 'rgba(255,220,150,A)', 'rgba(255,130,30,0)', 1 - q);
+        return true;
+      });
+      this.tape(H * 0.03, 30, el / 12, a); this.tape(H * 0.97 - 30, 30, -el / 12, a);
+      this.hud(el, a * 0.9);
+      this.bigWord(el, a);
+      // 解析のメーター
+      const pct = Math.min(99, Math.floor(el / 2300 * 100));
+      ctx.save(); ctx.globalCompositeOperation = 'source-over';
+      const gw = Math.min(W * 0.7, 300), gx = cx - gw / 2, gy = cy + S * 1.25;
+      ctx.strokeStyle = 'rgba(98,255,154,.9)'; ctx.strokeRect(gx, gy, gw, 10);
+      ctx.fillStyle = 'rgba(98,255,154,.9)';
+      for (let i = 0; i < 30; i++) if (i / 30 < pct / 100) ctx.fillRect(gx + 2 + i * (gw - 4) / 30, gy + 2, (gw - 4) / 30 - 2, 6);
+      ctx.font = 'bold 13px monospace'; ctx.textAlign = 'right'; ctx.fillText(`解析 ${pct}%`, gx + gw, gy - 6);
+      ctx.restore();
+    },
+    startFire(st, cx, cy, S) {
+      st.el0 = performance.now() - st.t0;
+      st.cracks = Array.from({ length: 14 }, (_, i) => {   // ひび（ギザギザの線）
+        const pts = [[cx, cy]]; let a = i / 14 * Math.PI * 2 + R(-0.15, 0.15), x = cx, y = cy;
+        for (let k = 0; k < 7; k++) { a += R(-0.4, 0.4); const l = S * R(0.12, 0.22); x += Math.cos(a) * l; y += Math.sin(a) * l; pts.push([x, y]); }
+        return pts;
+      });
+      st.shards = (st.hx || this.hexes(cx, cy, S)).map(h => ({ x: h.x - cx, y: h.y - cy, r: h.r, rot: R(0, 6), vr: R(-6, 6), dl: h.d / (S * 1.1) * 120 + R(0, 60) }));
+    },
+    fire(st, ft, cx, cy, S) {
+      const el = st.el0 + ft;
+      // ① 奥から光のビーム（槍）が、障壁のまんなかへ突き刺さる（0〜220ms）
+      const bk = Math.min(1, ft / 220);
+      if (ft < 380) {
+        this.barrier(st, el, cx, cy, S, 1);
+        this.tape(H * 0.03, 30, el / 6, 1); this.tape(H * 0.97 - 30, 30, -el / 6, 1);   // 帯は速く流れる
+        ctx.save(); ctx.globalCompositeOperation = 'source-over';
+        ctx.fillStyle = `rgba(140,30,255,${0.12 * (1 - ft / 380)})`; ctx.fillRect(0, 0, W, H); ctx.restore();
+      }
+      const bx0 = cx + W * 0.9, by0 = cy - H * 0.9;   // 右上の奥から
+      const tipx = bx0 + (cx - bx0) * bk, tipy = by0 + (cy - by0) * bk;
+      if (ft < 700) {
+        const fade = ft < 380 ? 1 : 1 - (ft - 380) / 320;
+        [[18, 'rgba(150,40,255,A)'], [9, 'rgba(210,140,255,A)'], [3, 'rgba(250,245,255,A)']].forEach(([w, c]) => {
+          ctx.strokeStyle = c.replace('A', fade); ctx.lineWidth = w; ctx.lineCap = 'round';
+          ctx.beginPath(); ctx.moveTo(bx0, by0); ctx.lineTo(tipx, tipy); ctx.stroke();
+        });
+        glow(tipx, tipy, S * 0.5, 'rgba(240,225,255,A)', 'rgba(150,60,255,0)', fade);
+      }
+      // ② 突き刺さった瞬間にひびが走る（220〜380ms）
+      if (ft >= 220 && ft < 400) {
+        const ck = Math.min(1, (ft - 220) / 140);
+        ctx.strokeStyle = 'rgba(255,248,230,.95)'; ctx.lineWidth = 2.2;
+        st.cracks.forEach(pts => { ctx.beginPath(); const n = Math.max(1, Math.round(pts.length * ck)); pts.slice(0, n).forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.stroke(); });
+        glow(cx, cy, S * (0.4 + ck), 'rgba(255,230,190,A)', 'rgba(255,130,40,0)', 0.8);
+      }
+      // ③ 障壁がバリンと割れて、六角形のかけらがこちらへ飛び散る（380ms〜）
+      if (ft >= 380) {
+        const sk = ft - 380;
+        st.shards.forEach(p => {
+          const k = Math.max(0, (sk - p.dl) / 520); if (k > 1.1) return;
+          const z = 1 - Math.min(1, k) * 0.9;
+          const x = cx + p.x / z + p.x * k * 0.6, y = cy + p.y / z + p.y * k * 0.6 + k * k * 80;
+          ctx.save(); ctx.translate(x, y); ctx.rotate(p.rot + p.vr * k);
+          this.hexPath(0, 0, p.r / z * 0.93);
+          ctx.fillStyle = `rgba(255,140,40,${0.4 * (1 - k)})`; ctx.fill();
+          ctx.strokeStyle = `rgba(255,230,190,${0.9 * (1 - k)})`; ctx.lineWidth = 1.5; ctx.stroke();
+          ctx.restore();
+        });
+        glow(cx, cy, Math.max(W, H) * (0.2 + sk / 500), 'rgba(245,240,255,A)', 'rgba(160,90,255,0)', Math.min(1, sk / 250));
+      }
+    },
+    cover: [246, 244, 255]
+  };
+
+  const SCENES = [CUBE, CHARGE, LAB, CYBER, PRESS, FLAME, ALERT];
   let lastPick = -1;
   try { lastPick = Number(sessionStorage.getItem('pb_fx')) ; } catch (e) {}
   function pick() {   // 前回と同じものは続けて出さない
