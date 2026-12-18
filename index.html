@@ -403,10 +403,7 @@ function quotaMessage() {
 })();
 // ======================================================== 受け取るときの演出（いくつかの中からランダムに 1 つ）
 //   cube  … 光のキューブが集まって大きな立方体になり、こちらへ放たれる（サイバー）
-//   charge… 集中線の中でエネルギーの玉がたまり、必殺技のように放たれる（アニメ）
-//   lab   … 分子がくるくる回り、泡がのぼる。最後は原子がこちらへ飛び散る（理科・実験）
-//   cyber … 文字の雨とレーダー。最後は走査線が画面を白く塗る（通信）
-//   press … 輪転機が回って紙に文字が刷られていく。最後は刷り上がった号外がこちらへ飛んでくる（新聞）
+//   track … 緑の追跡レーダー。点滅する信号が街の地図の上を近づいてくる。最後はロックオンして衝撃波が広がる（探偵）
 //   flame … 黒に近い赤の中で炎がゆらめき、灯火が 1 つずつともって明るくなる。最後は炎の斬撃が走り、画面が明るくなる
 //   alert … 黒×紫×緑の警報（シールドはオレンジ）。六角形の網目4層と光の輪のシールドが脈打ち、最後は光のビームが突き刺さって障壁が割れ、かけらが飛び散る
 //   通信中は「集める・ためる」動き、通信が終わったら（短くても最低 2 秒は見せる）「放つ」動き → 光が画面を覆う → 完成画面
@@ -546,276 +543,149 @@ const Fx = (() => {
     cover: [232, 255, 248]
   };
 
-  // ---------------------------------------------------------------- 必殺技（アニメ）
-  const CHARGE = {
-    label: 'チャージ中', glowColor: '#ffb43a',
-    bg: a => radialBg([[0, 'rgba(60,24,70,A)'], [0.5, 'rgba(26,18,60,A)'], [1, 'rgba(8,10,34,A)']], a),
-    init: st => { st.sparks = []; st.charge = 0; st.lines = 0; },
-    ready: st => st.charge > 0.85,
-    focusLines(cx, cy, rIn, a, col) {   // 集中線（毎回ランダムに描き直して、ざわざわ動いて見せる）
-      const rOut = Math.hypot(W, H);
-      ctx.fillStyle = col.replace('A', a);
-      for (let i = 0; i < 70; i++) {
-        const t = R(0, Math.PI * 2), w = R(0.004, 0.016), r0 = rIn * R(1, 1.6);
-        ctx.beginPath();
-        ctx.moveTo(cx + Math.cos(t) * r0, cy + Math.sin(t) * r0);
-        ctx.lineTo(cx + Math.cos(t - w) * rOut, cy + Math.sin(t - w) * rOut);
-        ctx.lineTo(cx + Math.cos(t + w) * rOut, cy + Math.sin(t + w) * rOut);
-        ctx.fill();
-      }
-    },
-    gather(st, now, el, cx, cy, S) {
-      st.charge = Math.min(1, el / 2000);
-      const c = st.charge, flick = 0.9 + 0.1 * Math.sin(el / 37) + R(-0.05, 0.05);
-      this.focusLines(cx, cy, S * (1.15 - 0.35 * c), 0.10 + 0.15 * c, 'rgba(255,240,210,A)');
-      // 吸いこまれる光の粒
-      if (Math.random() < 0.9) for (let k = 0; k < 3; k++) {
-        const t = R(0, Math.PI * 2), r = Math.max(W, H) * R(0.45, 0.7);
-        st.sparks.push({ t, r, v: R(0.012, 0.03), w: R(1, 2.5) });
-      }
-      ctx.lineCap = 'round';
-      st.sparks = st.sparks.filter(p => {
-        const r0 = p.r; p.r *= 1 - p.v * 3; p.t += 0.02;
-        ctx.strokeStyle = `rgba(255,220,140,${Math.min(1, 0.3 + (1 - p.r / (Math.max(W, H) * 0.7))) })`; ctx.lineWidth = p.w;
-        ctx.beginPath(); ctx.moveTo(cx + Math.cos(p.t - 0.02) * r0, cy + Math.sin(p.t - 0.02) * r0); ctx.lineTo(cx + Math.cos(p.t) * p.r, cy + Math.sin(p.t) * p.r); ctx.stroke();
-        return p.r > S * 0.18;
-      });
-      // エネルギーの玉と、まわりの輪
-      const rr = S * (0.12 + 0.38 * c) * flick;
-      rune(cx, cy, S * 0.95, el / 700, 12, `rgba(255,190,90,${0.35 + 0.3 * c})`, 2);   // 外側の回る輪（右回り）
-      rune(cx, cy, S * 0.8, -el / 500, 6, `rgba(255,230,170,${0.25 + 0.35 * c})`, 4);   // 内側の輪（左回り）
-      ctx.fillStyle = `rgba(255,220,150,${0.5 * c})`;
-      for (let i = 0; i < 24; i++) {   // 輪のまわりの目盛り
-        const a = i / 24 * Math.PI * 2 + el / 1500;
-        ctx.save(); ctx.translate(cx + Math.cos(a) * S * 1.08, cy + Math.sin(a) * S * 1.08); ctx.rotate(a); ctx.fillRect(-1, -6, 2, 12); ctx.restore();
-      }
-      ctx.fillStyle = `rgba(255,230,180,${0.25 + 0.35 * c})`;   // 横に伸びる光の筋（レンズフレア）
-      ctx.fillRect(0, cy - 1.5, W, 3);
-      glow(cx, cy, S * 1.6, 'rgba(255,170,80,A)', 'rgba(255,170,80,0)', 0.12 * c);
-      glow(cx, cy, rr * 3.2, 'rgba(255,140,40,A)', 'rgba(255,140,40,0)', 0.35 + 0.3 * c);
-      glow(cx, cy, rr * 1.5, 'rgba(255,220,120,A)', 'rgba(255,200,90,0)', 0.9);
-      glow(cx, cy, rr * 0.7, 'rgba(255,255,245,A)', 'rgba(255,250,220,0)', 1);
-      for (let i = 0; i < 3; i++) {
-        const k = ((el / 900) + i / 3) % 1;
-        ctx.strokeStyle = `rgba(255,210,120,${0.6 * (1 - k)})`; ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.arc(cx, cy, rr * (2.6 - 1.6 * k), 0, Math.PI * 2); ctx.stroke();   // 外から内へ縮む輪（ためている）
-      }
-      // ゲージ
-      const gw = Math.min(W * 0.6, 260), gx = cx - gw / 2, gy = cy + S * 1.05;
-      ctx.fillStyle = 'rgba(255,255,255,.15)'; ctx.fillRect(gx, gy, gw, 6);
-      ctx.fillStyle = 'rgba(255,200,80,.95)'; ctx.fillRect(gx, gy, gw * c, 6);
-    },
-    startFire() {},
-    fire(st, ft, cx, cy, S) {
-      const k = Math.min(1, ft / 900);
-      this.focusLines(cx, cy, S * 0.3, 0.35 * (1 - k * 0.5), 'rgba(255,255,255,A)');
-      rune(cx, cy, S * (0.95 + 2.5 * k), ft / 200, 12, `rgba(255,210,130,${1 - k})`, 3);   // 輪がはじけて広がる
-      ctx.fillStyle = `rgba(255,245,220,${0.9 * (1 - k * 0.3)})`; ctx.fillRect(0, cy - 4 - 40 * k, W, 8 + 80 * k);   // 横一文字の光
-      glow(cx, cy, S * (0.5 + 6 * k), 'rgba(255,250,230,A)', 'rgba(255,200,100,0)', 1);
-      for (let i = 0; i < 3; i++) {   // 衝撃波
-        const q = Math.max(0, (ft - i * 120) / 700);
-        if (q <= 0 || q > 1) continue;
-        ctx.strokeStyle = `rgba(255,230,160,${1 - q})`; ctx.lineWidth = 10 * (1 - q) + 1;
-        ctx.beginPath(); ctx.arc(cx, cy, S * (0.4 + 3 * q), 0, Math.PI * 2); ctx.stroke();
-      }
-    },
-    cover: [255, 250, 236]
-  };
-
-  // ---------------------------------------------------------------- 分子と泡（理科・実験）
-  const LAB = {
-    label: '実験中', glowColor: '#7fd8ff',
-    bg: a => radialBg([[0, 'rgba(20,70,90,A)'], [0.6, 'rgba(12,40,64,A)'], [1, 'rgba(6,22,40,A)']], a),
+  // ---------------------------------------------------------------- 追跡レーダー（探偵の追跡メガネのような、緑のレーダー。点滅する信号を追いかけ、ロックオンして完成）
+  const TRACK = {
+    label: '追跡中', glowColor: '#4dff88',
+    bg: a => radialBg([[0, 'rgba(4,30,20,A)'], [0.6, 'rgba(2,15,11,A)'], [1, 'rgba(0,5,4,A)']], a),
     init: st => {
-      // 六員環＋まわりの原子（3D の点）
-      st.atoms = [];
-      for (let i = 0; i < 6; i++) { const t = i * Math.PI / 3; st.atoms.push({ x: Math.cos(t), y: Math.sin(t), z: 0, r: 0.16, c: [120, 220, 255] }); }
-      for (let i = 0; i < 6; i += 2) { const t = i * Math.PI / 3; st.atoms.push({ x: Math.cos(t) * 1.75, y: Math.sin(t) * 1.75, z: R(-0.3, 0.3), r: 0.11, c: [255, 150, 200] }); }
-      st.bonds = [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 0], [0, 6], [2, 7], [4, 8]];
-      st.bubbles = []; st.fly = [];
+      st.tA = R(0, Math.PI * 2); st.pings = []; st.trail = []; st.prevSw = null; st.lock = 0;
+      st.side = []; for (let i = 0; i < 9; i++) st.side.push(Math.random().toString(16).slice(2, 8).toUpperCase());
+      // 地図の道（ランダムな太い道と細い道。毎回少しちがう街になる）
+      st.roads = []; for (let i = 0; i < 16; i++) st.roads.push({ v: i % 2, p: R(-1.1, 1.1), w: Math.random() < 0.3 ? 2.6 : 1 });
+      st.river = R(-0.6, 0.6);
     },
     ready: () => true,
-    project(p, el, cx, cy, S, extra) {
-      const a = el / 1400, b = el / 2300, s = S * 0.55 * (extra || 1);
-      let x = p.x * Math.cos(a) + p.z * Math.sin(a), z = -p.x * Math.sin(a) + p.z * Math.cos(a);
-      let y = p.y * Math.cos(b) - z * Math.sin(b); z = p.y * Math.sin(b) + z * Math.cos(b);
-      const d = 1 / (1 + z * 0.25);
-      return { X: cx + x * s * d, Y: cy + y * s * d, D: d, z };
+    g: a => `rgba(110,255,160,${a})`,
+    tgt(st, el, cx, cy, r) {   // 信号は、渦を描きながら中心（自分）へ近づいてくる
+      const d = 0.2 + 0.72 * Math.exp(-el / 3800), a = st.tA + el / 2400 + Math.sin(el / 650) * 0.18;
+      return { x: cx + Math.cos(a) * r * d, y: cy + Math.sin(a) * r * d, d, a };
     },
-    drawMol(st, el, cx, cy, S, a, extra) {
-      const P = st.atoms.map(p => this.project(p, el, cx, cy, S, extra));
-      ctx.lineCap = 'round';
-      st.bonds.forEach(([i, j]) => {
-        ctx.strokeStyle = `rgba(190,240,255,${0.55 * a})`; ctx.lineWidth = 3 * (P[i].D + P[j].D) / 2;
-        ctx.beginPath(); ctx.moveTo(P[i].X, P[i].Y); ctx.lineTo(P[j].X, P[j].Y); ctx.stroke();
+    map(st, el, cx, cy, r, al) {   // レーダーの中に、ゆっくり回る街の地図
+      ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.clip();
+      ctx.translate(cx, cy); ctx.rotate(-el / 16000);
+      st.roads.forEach(o => {
+        ctx.strokeStyle = this.g((o.w > 2 ? 0.22 : 0.12) * al); ctx.lineWidth = o.w * 2;
+        ctx.beginPath(); if (o.v) { ctx.moveTo(o.p * r, -r * 1.3); ctx.lineTo(o.p * r + r * 0.15, r * 1.3); } else { ctx.moveTo(-r * 1.3, o.p * r); ctx.lineTo(r * 1.3, o.p * r - r * 0.1); } ctx.stroke();
       });
-      st.atoms.map((p, i) => [p, P[i]]).sort((u, v) => v[1].z - u[1].z).forEach(([p, q]) => {
-        const r = S * 0.55 * p.r * q.D * (extra || 1);
-        glow(q.X, q.Y, r * 2.6, `rgba(${p.c},A)`, `rgba(${p.c},0)`, 0.35 * a);
-        glow(q.X, q.Y, r, `rgba(255,255,255,A)`, `rgba(${p.c},${0.9 * a})`, a);
-      });
-      // 中心のまわりを回る電子
-      for (let i = 0; i < 3; i++) {
-        const t = el / 500 + i * 2.1, tilt = i * Math.PI / 3;
-        ctx.strokeStyle = `rgba(160,230,255,${0.18 * a})`; ctx.lineWidth = 1;
-        ctx.beginPath(); ctx.ellipse(cx, cy, S * 1.05, S * 0.32, tilt, 0, Math.PI * 2); ctx.stroke();
-        const ex = Math.cos(t) * S * 1.05, ey = Math.sin(t) * S * 0.32;
-        glow(cx + ex * Math.cos(tilt) - ey * Math.sin(tilt), cy + ex * Math.sin(tilt) + ey * Math.cos(tilt), 9, 'rgba(255,255,255,A)', 'rgba(140,220,255,0)', a);
+      ctx.strokeStyle = `rgba(60,200,255,${0.25 * al})`; ctx.lineWidth = r * 0.07;   // 川
+      ctx.beginPath(); for (let i = -13; i <= 13; i++) { const x = i / 10 * r, y = st.river * r + Math.sin(i / 3) * r * 0.18; i === -13 ? ctx.moveTo(x, y) : ctx.lineTo(x, y); } ctx.stroke();
+      ctx.fillStyle = this.g(0.07 * al);   // 建物のブロック
+      for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) if ((i * 7 + j * 3) % 4 === 0) ctx.fillRect(i * r * 0.24 + 4, j * r * 0.24 + 4, r * 0.15, r * 0.13);
+      ctx.restore();
+    },
+    radar(st, el, cx, cy, r, al) {
+      // 外側の、逆向きに回る切れ目の輪と目盛り
+      rune(cx, cy, r * 1.16, el / 2600, 6, this.g(0.5 * al), 2.5);
+      rune(cx, cy, r * 1.25, -el / 1900, 14, this.g(0.3 * al), 1.2);
+      for (let i = 0; i < 72; i++) {
+        const q = i / 72 * Math.PI * 2 + el / 9000, L = i % 6 ? 5 : 11;
+        ctx.strokeStyle = this.g((i % 6 ? 0.35 : 0.8) * al); ctx.lineWidth = i % 6 ? 1 : 2;
+        ctx.beginPath(); ctx.moveTo(cx + Math.cos(q) * (r + 2), cy + Math.sin(q) * (r + 2)); ctx.lineTo(cx + Math.cos(q) * (r + 2 + L), cy + Math.sin(q) * (r + 2 + L)); ctx.stroke();
       }
+      ctx.font = '700 12px monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = this.g(0.9 * al);
+      ['N', 'E', 'S', 'W'].forEach((c, i) => { const q = i * Math.PI / 2 - Math.PI / 2 + el / 9000; ctx.fillText(c, cx + Math.cos(q) * (r * 1.07 + 10), cy + Math.sin(q) * (r * 1.07 + 10)); });
+      // 同心円と十字
+      ctx.strokeStyle = this.g(0.4 * al); ctx.lineWidth = 1;
+      for (let i = 1; i <= 4; i++) { ctx.beginPath(); ctx.arc(cx, cy, r * i / 4, 0, Math.PI * 2); ctx.stroke(); }
+      ctx.setLineDash([4, 5]); ctx.beginPath(); ctx.moveTo(cx - r, cy); ctx.lineTo(cx + r, cy); ctx.moveTo(cx, cy - r); ctx.lineTo(cx, cy + r);
+      ctx.moveTo(cx - r * 0.7, cy - r * 0.7); ctx.lineTo(cx + r * 0.7, cy + r * 0.7); ctx.moveTo(cx + r * 0.7, cy - r * 0.7); ctx.lineTo(cx - r * 0.7, cy + r * 0.7); ctx.stroke(); ctx.setLineDash([]);
+      ctx.lineWidth = 2.4; ctx.strokeStyle = this.g(0.9 * al); ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
+      // 回る走査線（うしろに残光）
+      const sw = el / 520;
+      if (ctx.createConicGradient) {
+        const gr = ctx.createConicGradient(sw, cx, cy);
+        gr.addColorStop(0, this.g(0)); gr.addColorStop(0.72, this.g(0)); gr.addColorStop(0.995, this.g(0.5 * al)); gr.addColorStop(1, this.g(0));
+        ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.strokeStyle = `rgba(220,255,230,${0.95 * al})`; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(sw) * r, cy + Math.sin(sw) * r); ctx.stroke();
+      glow(cx, cy, 10, 'rgba(200,255,220,A)', 'rgba(110,255,160,0)', al);   // 中心（自分の位置）
+      return sw;
+    },
+    target(st, el, T, sw, al, lockK) {
+      // 走査線が信号の上を通ったら、波紋を出す
+      const n = x => ((x % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+      if (st.prevSw != null) { const a0 = n(st.prevSw - T.a), a1 = n(sw - T.a); if (a1 < a0 && st.prevSw !== sw) st.pings.push({ x: T.x, y: T.y, t: el }); }
+      st.prevSw = sw;
+      st.pings = st.pings.filter(p => { const k = (el - p.t) / 900; if (k > 1 || k < 0) return k < 0 ? false : false;
+        ctx.strokeStyle = `rgba(255,90,70,${0.9 * (1 - k) * al})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(p.x, p.y, 6 + 40 * k, 0, Math.PI * 2); ctx.stroke(); return true; });
+      // 通ってきた跡
+      st.trail.push([T.x, T.y]); if (st.trail.length > 40) st.trail.shift();
+      st.trail.forEach(([x, y], i) => { if (i % 3) return; ctx.fillStyle = `rgba(255,110,80,${0.35 * i / 40 * al})`; ctx.beginPath(); ctx.arc(x, y, 2, 0, Math.PI * 2); ctx.fill(); });
+      // 点滅する信号
+      const blink = 0.55 + 0.45 * Math.sin(el / 110);
+      glow(T.x, T.y, 26, 'rgba(255,90,60,A)', 'rgba(255,60,40,0)', blink * al);
+      glow(T.x, T.y, 7, 'rgba(255,240,220,A)', 'rgba(255,120,90,0)', al);
+      // ロックオンの枠（回りながら、だんだん小さくしまる）
+      const s = (34 + 6 * Math.sin(el / 300)) * (1 - 0.45 * lockK), rot = el / 1400 + lockK * 2;
+      ctx.save(); ctx.translate(T.x, T.y); ctx.rotate(rot); ctx.strokeStyle = lockK > 0.5 ? `rgba(255,80,60,${al})` : `rgba(255,200,90,${0.95 * al})`; ctx.lineWidth = 2.5;
+      for (let i = 0; i < 4; i++) { ctx.rotate(Math.PI / 2); ctx.beginPath(); ctx.moveTo(s, s - 10); ctx.lineTo(s, s); ctx.lineTo(s - 10, s); ctx.stroke(); }
+      ctx.restore();
+      ctx.font = '700 11px monospace'; ctx.textAlign = 'left'; ctx.fillStyle = `rgba(255,210,120,${0.9 * al})`;
+      ctx.fillText(lockK > 0.5 ? 'LOCK' : 'TARGET', T.x + s + 6, T.y - s + 4);
+      ctx.strokeStyle = `rgba(255,210,120,${0.5 * al})`; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(T.x + s * 0.7, T.y - s * 0.7); ctx.lineTo(T.x + s + 4, T.y - s + 4); ctx.stroke();
+    },
+    hud(st, el, cx, cy, r, al, dist) {   // まわりの計器（座標・電波の強さ・波形・距離）
+      ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+      const x0 = 14, y0 = 26, j = () => String(Math.random() * 10 | 0);
+      ctx.font = '700 12px monospace'; ctx.fillStyle = this.g(0.95 * al); ctx.fillText('◉ TRACKING', x0, y0);
+      ctx.font = '11px monospace'; ctx.fillStyle = this.g(0.7 * al);
+      ctx.fillText('LAT 35.63' + j() + j() + 'N', x0, y0 + 17); ctx.fillText('LNG 139.79' + j() + j() + 'E', x0, y0 + 32);
+      ctx.fillText('FREQ ' + (142 + Math.sin(el / 400) * 3).toFixed(2) + 'MHz', x0, y0 + 47);
+      // 電波の強さ（右上）
+      const bars = 1 + Math.min(4, Math.floor((1 - dist / 2.2) * 5 + Math.random()));
+      ctx.textAlign = 'right'; ctx.font = '700 11px monospace'; ctx.fillStyle = this.g(0.9 * al); ctx.fillText('SIGNAL', W - 14, y0);
+      for (let i = 0; i < 5; i++) { ctx.fillStyle = i < bars ? this.g(0.95 * al) : this.g(0.18 * al); ctx.fillRect(W - 14 - (5 - i) * 9, y0 + 30 - i * 4 - 8, 6, 8 + i * 4); }
+      // 波形（右上の下）
+      ctx.strokeStyle = this.g(0.7 * al); ctx.lineWidth = 1.2; ctx.beginPath();
+      for (let i = 0; i <= 60; i++) { const x = W - 104 + i * 1.5, y = y0 + 52 + Math.sin(i / 3 + el / 90) * 5 * Math.sin(i / 20 + el / 700) + (Math.random() - 0.5) * 3; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
+      ctx.stroke();
+      // 左右のふちを流れる数字
+      ctx.font = '10px monospace'; ctx.textAlign = 'left';
+      st.side.forEach((s, i) => { const y = (i * 34 + el / 25) % (H * 0.5) + H * 0.25; ctx.fillStyle = this.g(0.25 * al); ctx.fillText(s, 6, y); ctx.textAlign = 'right'; ctx.fillText(s.split('').reverse().join(''), W - 6, H - y); ctx.textAlign = 'left'; });
+      if (Math.random() < 0.15) st.side[Math.random() * st.side.length | 0] = Math.random().toString(16).slice(2, 8).toUpperCase();
+      // 距離（レーダーの下）
+      const by = Math.min(cy + r * 1.3 + 40, H * 0.78);
+      ctx.textAlign = 'center'; ctx.font = '700 12px monospace'; ctx.fillStyle = this.g(0.8 * al); ctx.fillText('DISTANCE', cx, by - 22);
+      ctx.font = '900 30px monospace'; ctx.fillStyle = `rgba(210,255,225,${al})`; ctx.fillText(dist.toFixed(2) + ' km', cx, by + 6);
+      ctx.strokeStyle = this.g(0.5 * al); ctx.lineWidth = 1; ctx.strokeRect(cx - 90, by - 38, 180, 54);
+      [[-90, -38], [90, -38], [-90, 16], [90, 16]].forEach(([dx, dy]) => { ctx.fillStyle = this.g(0.95 * al); ctx.fillRect(cx + dx - 3, by + dy - 3, 6, 6); });
     },
     gather(st, now, el, cx, cy, S) {
-      hexGrid(el / 40, 'rgba(120,210,255,.07)');
-      gear(W * 0.12, H * 0.86, S * 0.42, 12, el / 1400, 'rgba(120,210,255,.25)', 2);
-      gear(W * 0.12 + S * 0.78, H * 0.86 - S * 0.18, S * 0.3, 9, -el / 1400 * 12 / 9 + 0.17, 'rgba(120,210,255,.22)', 2);
-      gear(W * 0.9, H * 0.12, S * 0.36, 10, -el / 1800, 'rgba(255,150,200,.2)', 2);
-      if (Math.random() < 0.35) st.bubbles.push({ x: R(0, W), y: H + 10, r: R(3, 10), v: R(0.6, 1.8), w: R(0, 6) });
-      st.bubbles = st.bubbles.filter(b => {
-        b.y -= b.v * 2; const x = b.x + Math.sin(b.y / 40 + b.w) * 6;
-        ctx.strokeStyle = 'rgba(190,240,255,.5)'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(x, b.y, b.r, 0, Math.PI * 2); ctx.stroke();
-        return b.y > -20;
-      });
-      this.drawMol(st, el, cx, cy, S, Math.min(1, el / 500));
+      const al = Math.min(1, el / 400), r = S * 1.0;
+      this.map(st, el, cx, cy, r, al);
+      const sw = this.radar(st, el, cx, cy, r, al), T = this.tgt(st, el, cx, cy, r);
+      this.target(st, el, T, sw, al, 0);
+      this.hud(st, el, cx, cy, r, al, T.d * 2.4);
     },
-    startFire(st, cx, cy, S) {
-      for (let i = 0; i < 70; i++) { const t = R(0, Math.PI * 2); st.fly.push({ x: Math.cos(t) * R(0.05, 0.6), y: Math.sin(t) * R(0.05, 0.6), d: R(500, 800), dl: R(0, 200), c: Math.random() < 0.5 ? [120, 220, 255] : [255, 150, 200] }); }
-      st.el0 = performance.now() - st.t0;
-    },
+    startFire(st, cx, cy, S) { st.el0 = performance.now() - st.t0; st.T0 = this.tgt(st, st.el0, cx, cy, S); },
     fire(st, ft, cx, cy, S) {
-      this.drawMol(st, st.el0 + ft * 3, cx, cy, S, Math.max(0, 1 - ft / 300), 1 + ft / 250);
-      glow(cx, cy, S * (0.3 + ft / 200), 'rgba(220,250,255,A)', 'rgba(140,220,255,0)', Math.min(1, ft / 300));
-      st.fly.forEach(p => {
-        const k = Math.max(0, (ft - p.dl) / p.d); if (k <= 0 || k > 1.1) return;
-        const z = 1 - Math.min(1, k) * 0.93;
-        glow(cx + p.x * S / z, cy + p.y * S / z, 10 / z, `rgba(255,255,255,A)`, `rgba(${p.c},0)`, 1 - Math.max(0, k - 0.75) * 3);
-      });
-    },
-    cover: [236, 250, 255]
-  };
-
-  // ---------------------------------------------------------------- 文字の雨とレーダー（通信）
-  const CYBER = {
-    label: '通信中', glowColor: '#38e0ff',
-    bg: a => radialBg([[0, 'rgba(6,30,44,A)'], [0.6, 'rgba(4,16,28,A)'], [1, 'rgba(2,8,16,A)']], a),
-    init: st => {
-      st.cols = []; const n = Math.ceil(W / 16);
-      for (let i = 0; i < n; i++) st.cols.push({ x: i * 16 + 4, y: R(-H, H), v: R(2, 6), ch: [] });
-      st.blips = [];
-    },
-    ready: () => true,
-    rain(st, speed, a) {
-      ctx.font = '13px monospace'; const C = '0123456789ABCDEF';
-      st.cols.forEach(c => {
-        c.y += c.v * speed;
-        if (c.y > H + 200) { c.y = R(-200, 0); c.v = R(2, 6); }
-        for (let k = 0; k < 12; k++) {
-          const y = c.y - k * 15; if (y < -15 || y > H + 15) continue;
-          ctx.fillStyle = k === 0 ? `rgba(220,255,255,${0.9 * a})` : `rgba(56,224,255,${(0.5 - k * 0.04) * a})`;
-          ctx.fillText(C[(Math.random() * 16) | 0], c.x, y);
+      const r = S * 1.0, el = st.el0 + ft, k = Math.min(1, ft / 260), e = 1 - Math.pow(1 - k, 3);
+      const fade = Math.max(0, 1 - Math.max(0, ft - 380) / 300);
+      // 信号が中心へ吸い込まれ、ロックオン
+      const T = { x: st.T0.x + (cx - st.T0.x) * e, y: st.T0.y + (cy - st.T0.y) * e, a: st.T0.a, d: st.T0.d * (1 - e) };
+      this.map(st, el * 3, cx, cy, r * (1 + ft / 500), fade);
+      const sw = this.radar(st, el * 4, cx, cy, r * (1 + Math.max(0, ft - 260) / 400), fade);
+      this.target(st, el, T, sw, fade, k);
+      this.hud(st, el, cx, cy, r, fade, T.d * 2.4);
+      if (ft > 240) {   // LOCK ON の文字と、広がる衝撃波
+        const q = (ft - 240) / 400;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `900 ${Math.round(34 + 20 * Math.min(1, q))}px monospace`;
+        ctx.fillStyle = `rgba(255,120,90,${Math.max(0, 1 - q * 0.8)})`; ctx.fillText('LOCK ON', cx, cy - r * 0.55);
+        for (let i = 0; i < 4; i++) {
+          const qq = q - i * 0.12; if (qq <= 0) continue;
+          ctx.strokeStyle = i % 2 ? `rgba(255,120,90,${Math.max(0, 0.9 - qq)})` : `rgba(160,255,190,${Math.max(0, 0.9 - qq)})`; ctx.lineWidth = 6 - i;
+          ctx.beginPath(); ctx.arc(cx, cy, 20 + qq * Math.max(W, H) * 0.9, 0, Math.PI * 2); ctx.stroke();
         }
-      });
-    },
-    radar(st, el, cx, cy, S, a, scale) {
-      const r = S * 0.95 * scale;
-      ctx.strokeStyle = `rgba(56,224,255,${0.45 * a})`; ctx.lineWidth = 1.2;
-      for (let i = 1; i <= 3; i++) { ctx.beginPath(); ctx.arc(cx, cy, r * i / 3, 0, Math.PI * 2); ctx.stroke(); }
-      ctx.beginPath(); ctx.moveTo(cx - r, cy); ctx.lineTo(cx + r, cy); ctx.moveTo(cx, cy - r); ctx.lineTo(cx, cy + r); ctx.stroke();
-      const t = el / 600;
-      const g = ctx.createConicGradient ? ctx.createConicGradient(t, cx, cy) : null;
-      if (g) { g.addColorStop(0, `rgba(56,224,255,${0.45 * a})`); g.addColorStop(0.18, 'rgba(56,224,255,0)'); g.addColorStop(1, 'rgba(56,224,255,0)');
-               ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill(); }
-      ctx.strokeStyle = `rgba(200,255,255,${0.9 * a})`; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(t) * r, cy + Math.sin(t) * r); ctx.stroke();
-      if (Math.random() < 0.06) st.blips.push({ t: el, a: t, d: R(0.2, 0.95) });
-      st.blips = st.blips.filter(b => {
-        const k = (el - b.t) / 1500; if (k > 1) return false;
-        glow(cx + Math.cos(b.a) * r * b.d, cy + Math.sin(b.a) * r * b.d, 8, 'rgba(220,255,255,A)', 'rgba(56,224,255,0)', (1 - k) * a);
-        return true;
-      });
-      // 進み具合の目盛り
-      const n = 24, on = Math.floor((el / 90) % (n + 8));
-      for (let i = 0; i < n; i++) {
-        const q = i / n * Math.PI * 2 - Math.PI / 2;
-        ctx.strokeStyle = i < on ? `rgba(120,240,255,${0.9 * a})` : `rgba(56,224,255,${0.2 * a})`; ctx.lineWidth = 4;
-        ctx.beginPath(); ctx.moveTo(cx + Math.cos(q) * (r + 10), cy + Math.sin(q) * (r + 10)); ctx.lineTo(cx + Math.cos(q) * (r + 20), cy + Math.sin(q) * (r + 20)); ctx.stroke();
+        for (let i = 0; i < 28; i++) {   // 放たれる光の線
+          const a = i / 28 * Math.PI * 2 + i, l0 = 30 + q * 260, l1 = l0 + 60 + (i % 3) * 40;
+          ctx.strokeStyle = `rgba(200,255,215,${Math.max(0, 0.8 - q * 0.6)})`; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.moveTo(cx + Math.cos(a) * l0, cy + Math.sin(a) * l0); ctx.lineTo(cx + Math.cos(a) * l1, cy + Math.sin(a) * l1); ctx.stroke();
+        }
+        glow(cx, cy, Math.max(W, H) * (0.2 + q * 0.6), 'rgba(230,255,235,A)', 'rgba(110,255,160,0)', Math.min(1, q * 1.4));
       }
     },
-    gather(st, now, el, cx, cy, S) {
-      this.rain(st, 1, Math.min(1, el / 400));
-      this.radar(st, el, cx, cy, S, Math.min(1, el / 400), 1);
-    },
-    startFire(st) { st.el0 = performance.now() - st.t0; },
-    fire(st, ft, cx, cy, S) {
-      this.rain(st, 1 + ft / 60, Math.max(0, 1 - ft / 900));
-      this.radar(st, st.el0 + ft * 4, cx, cy, S, Math.max(0, 1 - ft / 400), Math.max(0.02, 1 - ft / 400));
-      const y = H * Math.min(1, ft / 750);   // 走査線が上から下へ塗っていく
-      ctx.fillStyle = 'rgba(225,252,255,.92)'; ctx.fillRect(0, 0, W, y);
-      glow(W / 2, y, W * 0.7, 'rgba(160,250,255,A)', 'rgba(160,250,255,0)', 0.6);
-      ctx.fillStyle = 'rgba(255,255,255,.95)'; ctx.fillRect(0, y - 2, W, 4);
-    },
-    cover: [236, 252, 255]
-  };
-
-  // ---------------------------------------------------------------- 輪転機（新聞）
-  const PRESS = {
-    label: '印刷中', glowColor: '#ffd27a',
-    bg: a => radialBg([[0, 'rgba(70,58,48,A)'], [0.6, 'rgba(40,34,30,A)'], [1, 'rgba(20,18,18,A)']], a),
-    init: st => { st.off = 0; },
-    ready: () => true,
-    sheet(x, y, w, h, printed, rot, a) {   // 刷られていく紙（左から右へ刷り上がる）
-      ctx.save(); ctx.translate(x, y); ctx.rotate(rot || 0); ctx.globalAlpha = a;
-      ctx.fillStyle = '#fbf8f0'; ctx.fillRect(-w / 2, -h / 2, w, h);
-      ctx.fillStyle = '#222';
-      const pw = w * printed;
-      ctx.save(); ctx.beginPath(); ctx.rect(-w / 2, -h / 2, pw, h); ctx.clip();
-      ctx.fillStyle = '#b3261e'; ctx.fillRect(-w / 2 + w * 0.06, -h / 2 + h * 0.06, w * 0.88, h * 0.1);   // 見出しの帯
-      ctx.fillStyle = '#fff'; ctx.font = `900 ${h * 0.07}px "Yu Gothic","Hiragino Sans",sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText('記念号外', 0, -h / 2 + h * 0.11);
-      ctx.fillStyle = '#9aa3ad'; ctx.fillRect(-w / 2 + w * 0.06, -h / 2 + h * 0.2, w * 0.5, h * 0.34);   // 写真
-      ctx.fillStyle = '#333';
-      for (let i = 0; i < 9; i++) ctx.fillRect(-w / 2 + w * 0.6, -h / 2 + h * (0.21 + i * 0.037), w * 0.34, h * 0.012);
-      for (let i = 0; i < 11; i++) ctx.fillRect(-w / 2 + w * 0.06, -h / 2 + h * (0.6 + i * 0.033), w * 0.88, h * 0.011);
-      ctx.restore();
-      ctx.restore(); ctx.globalAlpha = 1;
-    },
-    roller(x, y, r, ang) {
-      const g = ctx.createLinearGradient(x, y - r, x, y + r);
-      g.addColorStop(0, '#5a5f66'); g.addColorStop(0.45, '#c9ced6'); g.addColorStop(0.55, '#e8ecf2'); g.addColorStop(1, '#3d4147');
-      ctx.fillStyle = g; ctx.fillRect(x - r * 3.2, y - r, r * 6.4, r * 2);
-      ctx.strokeStyle = 'rgba(0,0,0,.35)'; ctx.lineWidth = 2;
-      for (let i = 0; i < 8; i++) {   // 回って見える筋
-        const q = ((ang + i / 8) % 1) * Math.PI, yy = y - Math.cos(q) * r;
-        ctx.beginPath(); ctx.moveTo(x - r * 3.2, yy); ctx.lineTo(x + r * 3.2, yy); ctx.stroke();
-      }
-      glow(x - r * 3.2, y, r * 1.1, 'rgba(255,210,120,A)', 'rgba(255,210,120,0)', 0.25);
-    },
-    gather(st, now, el, cx, cy, S) {
-      const a = Math.min(1, el / 400), rr = S * 0.16, ang = el / 250;
-      gear(cx - S * 0.95, cy - S * 0.35, S * 0.42, 14, ang * 0.5, 'rgba(255,215,150,.22)', 2.5);
-      gear(cx + S * 0.98, cy + S * 0.3, S * 0.5, 16, -ang * 0.42, 'rgba(255,215,150,.2)', 2.5);
-      gear(cx + S * 0.62, cy - S * 0.62, S * 0.26, 10, ang * 0.7, 'rgba(255,215,150,.18)', 2);
-      // 上から流れてくる紙が、2 本のローラーの間を通って刷り上がっていく
-      const hh = S * 1.0, ww = hh * 0.72, speed = el / 1400;
-      for (let i = -1; i < 3; i++) {
-        const k = ((speed + i * 0.5) % 1.5);
-        const y = cy - S * 1.6 + k * S * 2.4;
-        const printed = Math.max(0, Math.min(1, (y - (cy - hh * 0.1)) / (hh * 0.6) + 0.2));
-        this.sheet(cx, y, ww, hh, printed, 0, a);
-      }
-      ctx.save(); ctx.globalCompositeOperation = 'source-over';
-      this.roller(cx, cy - rr * 1.05, rr, ang); this.roller(cx, cy + rr * 1.05, rr, -ang);
-      ctx.restore();
-      const ink = ['255,90,140', '80,190,255', '255,215,80'];   // インクの粒（3 色）
-      for (let i = 0; i < 3; i++) if (Math.random() < 0.6) glow(cx + R(-ww / 2, ww / 2), cy + R(-4, 4), R(2, 6), `rgba(${ink[i]},A)`, `rgba(${ink[i]},0)`, 0.9);
-      if (Math.random() < 0.5) glow(R(cx - ww / 2, cx + ww / 2), cy, R(2, 5), 'rgba(255,230,170,A)', 'rgba(255,200,120,0)', 0.9);   // インクの火花
-    },
-    startFire() {},
-    fire(st, ft, cx, cy, S) {
-      const k = Math.min(1, ft / 900), e = k * k;
-      const hh = S * 1.0 * (1 + e * 5), ww = hh * 0.72;
-      glow(cx, cy, S * (1 + 4 * e), 'rgba(255,240,200,A)', 'rgba(255,220,160,0)', 0.5 + 0.5 * k);
-      this.sheet(cx, cy - S * 0.2 * (1 - e), ww, hh, 1, (1 - e) * 0.6 - 0.6 + Math.sin(ft / 120) * 0.05 * (1 - e), 1);   // 刷り上がった号外が、回りながらこちらへ
-    },
-    cover: [252, 248, 238]
+    cover: [236, 255, 240]
   };
 
   // ---------------------------------------------------------------- 炎（黒に近い赤の中で炎がゆらめき、灯火が 1 つずつともって、炎の斬撃で完成）
@@ -1137,7 +1007,7 @@ const Fx = (() => {
     cover: [246, 244, 255]
   };
 
-  const SCENES = [CUBE, CHARGE, LAB, CYBER, PRESS, FLAME, ALERT];
+  const SCENES = [CUBE, TRACK, FLAME, ALERT];
   let lastPick = -1;
   try { lastPick = Number(sessionStorage.getItem('pb_fx')) ; } catch (e) {}
   function pick() {   // 前回と同じものは続けて出さない
@@ -1151,7 +1021,7 @@ const Fx = (() => {
 
   function start() {
     if (run) run.stop();
-    size(); box.classList.add('on');
+    size(); box.classList.add('on'); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
     const sc = pick();
     txt.style.opacity = 1; txt.textContent = sc.label;
     txt.style.textShadow = `0 0 8px ${sc.glowColor}, 0 0 18px ${sc.glowColor}`;
@@ -1163,7 +1033,7 @@ const Fx = (() => {
       ctx.clearRect(0, 0, W, H);
       ctx.globalCompositeOperation = 'source-over';
       sc.bg(Math.min(1, el / 300) * 0.97);
-      ctx.globalCompositeOperation = sc === PRESS ? 'source-over' : 'lighter';
+      ctx.globalCompositeOperation = 'lighter';
       if (st.phase === 'gather') {
         sc.gather(st, now, el, cx, cy, S);
         if (el > 8000 && !st.slow) { st.slow = true; txt.innerHTML = sc.label + '<br><small style="font-size:12px;letter-spacing:1px">通信に時間がかかっています。そのままお待ちください</small>'; }
@@ -1197,14 +1067,14 @@ const Fx = (() => {
   return { start, SCENES };
 })();
 
-// ======================================================== 読み込み中の小さな演出（ページを開くたびに、5 つの中からランダムに 1 つ）
-//   hex（六角形と流れ星）／charge（たまるエネルギー）／lab（回る分子）／cyber（レーダー）／press（輪転機）
+// ======================================================== 読み込み中の小さな演出（ページを開くたびに、4 つの中からランダムに 1 つ）
+//   hex（六角形と流れ星）／charge（たまるエネルギー）／lab（回る分子）／press（輪転機）
 const Loader = (() => {
   const cv = document.getElementById('loadCv'), svg = document.getElementById('hexSvg');
   if (!cv) return { kind: 'hex' };
   const ctx = cv.getContext('2d'), Wc = 260, Hc = 170;
   const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const KINDS = ['hex', 'charge', 'lab', 'cyber', 'press'];
+  const KINDS = ['hex', 'charge', 'lab', 'press'];
   let kind = KINDS[Math.random() * KINDS.length | 0];
   if (reduce) kind = 'hex';
   if (kind === 'hex') { cv.style.display = 'none'; return { kind }; }
@@ -1235,17 +1105,6 @@ const Loader = (() => {
       P.slice().sort((u, v) => v[4] - u[4]).forEach(([x, y, d, c]) => { const col = c ? 'rgba(240,110,160,A)' : 'rgba(60,160,230,A)'; blob(x, y, 11 * d, col, 0.35); ctx.fillStyle = col.replace('A', 0.95); ctx.beginPath(); ctx.arc(x, y, (c ? 4 : 5.5) * d, 0, Math.PI * 2); ctx.fill(); });
       for (let i = 0; i < 2; i++) { const q = t / 450 + i * 3, tl = i ? 1 : -0.6; ctx.strokeStyle = 'rgba(90,170,230,.2)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.ellipse(cx, cy, 78, 22, tl, 0, Math.PI * 2); ctx.stroke();
         const ex = Math.cos(q) * 78, ey = Math.sin(q) * 22; blob(cx + ex * Math.cos(tl) - ey * Math.sin(tl), cy + ex * Math.sin(tl) + ey * Math.cos(tl), 6, 'rgba(60,160,230,A)', 0.9); }
-    } else if (kind === 'cyber') {   // レーダーと、進む目盛り
-      const r = 58, q = t / 650;
-      ctx.strokeStyle = 'rgba(40,150,220,.35)'; ctx.lineWidth = 1;
-      for (let i = 1; i <= 3; i++) { ctx.beginPath(); ctx.arc(cx, cy, r * i / 3, 0, Math.PI * 2); ctx.stroke(); }
-      if (ctx.createConicGradient) { const g = ctx.createConicGradient(q, cx, cy); g.addColorStop(0, 'rgba(40,170,240,.45)'); g.addColorStop(0.2, 'rgba(40,170,240,0)'); g.addColorStop(1, 'rgba(40,170,240,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill(); }
-      ctx.strokeStyle = 'rgba(30,140,220,.9)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(q) * r, cy + Math.sin(q) * r); ctx.stroke();
-      const n = 20, on = Math.floor((t / 110) % (n + 6));
-      for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2 - Math.PI / 2; ctx.strokeStyle = i < on ? 'rgba(30,150,230,.95)' : 'rgba(30,150,230,.15)'; ctx.lineWidth = 3.5;
-        ctx.beginPath(); ctx.moveTo(cx + Math.cos(a) * (r + 7), cy + Math.sin(a) * (r + 7)); ctx.lineTo(cx + Math.cos(a) * (r + 15), cy + Math.sin(a) * (r + 15)); ctx.stroke(); }
-      ctx.font = '10px monospace'; ctx.fillStyle = 'rgba(30,140,220,.55)';
-      for (let i = 0; i < 4; i++) ctx.fillText(Math.random().toString(16).slice(2, 8).toUpperCase(), 6, 20 + i * 14);
     } else if (kind === 'press') {   // 2 本のローラーの間を紙が流れ、刷られていく
       const ang = t / 260, sp = (t / 1600) % 1;
       for (let i = 0; i < 2; i++) {
