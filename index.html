@@ -34,7 +34,8 @@
   /* 読み込み中：散らばった六角形（水色の塗り・細い線）。線の上を、先が光る流れ星のような光が、残像を引きながら走る */
   /* 受け取るときの演出：光のキューブが集まって、こちらへ放たれる */
   #fx { position:fixed; left:0; top:0; width:100vw; height:100vh; height:100lvh; z-index:50; background:#000; opacity:0; transition:opacity .3s; pointer-events:none; overflow:hidden; }
-  html.fxOn, html.fxOn body { overflow:hidden; overscroll-behavior:none; }   /* 演出中は下のページが動かないようにする */
+  html.fxOn, html.fxOn body { overflow:hidden; overscroll-behavior:none; background:#000; }   /* 演出中は下のページが動かないようにする */
+  html.fxOn body > *:not(#fx) { visibility:hidden; }   /* 演出中は、後ろのページ（通信中の小さな演出など）を隠す。画面の下のはしなどから透けて見えないように */
   #fx.on { opacity:1; pointer-events:auto; }
   #fx canvas { position:absolute; inset:0; width:100%; height:100%; }
   #fxText { position:absolute; left:0; right:0; bottom:16%; text-align:center; color:#eafff8; font-weight:900; font-size:20px; letter-spacing:4px;
@@ -406,6 +407,7 @@ function quotaMessage() {
 //   cube  … 光のキューブが集まって大きな立方体になり、こちらへ放たれる（サイバー）
 //   track … 緑の追跡レーダー。点滅する信号が街の地図の上を近づいてくる。最後はロックオンして衝撃波が広がる（探偵）
 //   flame … 黒に近い赤の中で炎がゆらめき、灯火が 1 つずつともって明るくなる。最後は炎の斬撃が走り、画面が明るくなる
+//   boss  … ボスの必殺技。チャージのたびに画面全体の色（濃い緑・黒・暗い紫など）が切りかわり、中心の玉が育つ。最後は一気にふくらんで放たれる
 //   alert … 黒×紫×緑の警報（シールドはオレンジ）。六角形の網目4層と光の輪のシールドが脈打ち、最後は光のビームが突き刺さって障壁が割れ、かけらが飛び散る
 //   通信中は「集める・ためる」動き、通信が終わったら（短くても最低 3 秒は見せる）「放つ」動き → 光が画面を覆う → 完成画面
 const Fx = (() => {
@@ -936,6 +938,141 @@ const Fx = (() => {
     cover: [255, 246, 232]
   };
 
+  // ---------------------------------------------------------------- ボスの必殺技（チャージのたびに画面全体の色が切りかわり、中心の玉が育っていく。最後に一気に放つ）
+  const BOSS = {
+    label: 'チャージ中', glowColor: '#6dff5a', coverStart: 700,
+    BEAT: 760, HIT: 0.78,   // チャージ 1 回の長さ（ミリ秒）と、枠が真ん中に届く時（1 回の長さに対する割合）
+    // 画面全体にかける色（濃い緑・黒・暗い紫・毒々しい黄緑など、ボスらしい色）
+    TINTS: [[6, 64, 20], [0, 0, 0], [22, 112, 40], [3, 8, 4], [10, 44, 14], [16, 3, 22], [30, 96, 20], [0, 0, 0]],
+    bg: a => radialBg([[0, 'rgba(10,26,12,A)'], [0.6, 'rgba(4,12,6,A)'], [1, 'rgba(0,3,1,A)']], a),
+    init: st => { st.pt = []; st.bolts = []; st.beat = -1; st.tint = 0; st.sh = [0, 0]; st.rays = []; },
+    ready: st => st.beat >= 3 && st.ph >= BOSS.HIT,   // 枠が玉に届いたあとに放つ
+    tintFill(rgb, al) {   // 色を「上から塗る」（光を足すのではなく、画面の色そのものを変える）
+      ctx.save(); ctx.globalCompositeOperation = 'source-over'; ctx.fillStyle = `rgba(${rgb},${al})`; ctx.fillRect(-20, -20, W + 40, H + 40); ctx.restore();
+    },
+    ribbons(el, cx, cy, S, a, sp) {   // 玉のまわりを回る、紫と黄緑の帯
+      [[1.25, 1.7, '235,120,255', 0], [1.6, 1.3, '200,255,90', 2.1], [1.05, 1.1, '240,150,255', 4.0], [1.9, 1.0, '170,255,120', 1.0]].forEach(([rf, span, col, off], i) => {
+        const R0 = S * rf, a0 = off + el / (420 - i * 40) * sp * (i % 2 ? -1 : 1), n = 36;
+        ctx.beginPath();
+        for (let k = 0; k <= n; k++) { const t = k / n, ang = a0 + span * t, w = S * 0.2 * Math.sin(Math.PI * t); ctx.lineTo(cx + Math.cos(ang) * (R0 + w), cy + Math.sin(ang) * (R0 + w) * 0.62); }
+        for (let k = n; k >= 0; k--) { const t = k / n, ang = a0 + span * t, w = S * 0.2 * Math.sin(Math.PI * t); ctx.lineTo(cx + Math.cos(ang) * (R0 - w * 0.4), cy + Math.sin(ang) * (R0 - w * 0.4) * 0.62); }
+        ctx.closePath(); ctx.fillStyle = `rgba(${col},${0.55 * a})`; ctx.fill();
+      });
+    },
+    ball(el, cx, cy, r, a, hot) {   // エネルギーの玉（半透明で、向こうが透けて見える。ふちが光り、中で渦が回る）
+      glow(cx, cy, r * 2.6, 'rgba(160,70,255,A)', 'rgba(120,40,200,0)', 0.3 * a);     // 紫のオーラ
+      const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);   // 中ほど薄く、ふちほど濃い（透けた球に見える）
+      g.addColorStop(0, `rgba(200,255,140,${0.16 * a})`); g.addColorStop(0.6, `rgba(170,250,90,${0.2 * a})`);
+      g.addColorStop(0.9, `rgba(190,255,110,${0.42 * a})`); g.addColorStop(1, `rgba(230,255,190,${0.6 * a})`);
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+      ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.clip();
+      ctx.lineWidth = Math.max(1.5, r * 0.05);   // 中で回る、うっすらした渦
+      for (let i = 0; i < 5; i++) { const ang = el / 260 + i * 1.26; ctx.strokeStyle = i % 2 ? `rgba(220,160,255,${0.28 * a})` : `rgba(210,255,190,${0.3 * a})`;
+        ctx.beginPath(); ctx.arc(cx + Math.cos(ang) * r * 0.25, cy + Math.sin(ang) * r * 0.25, r * (0.5 + i * 0.09), ang, ang + 1.6); ctx.stroke(); }
+      ctx.restore();
+      ctx.strokeStyle = `rgba(225,255,200,${0.75 * a})`; ctx.lineWidth = Math.max(1.5, r * 0.035); ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();   // 光るふち
+      ctx.strokeStyle = `rgba(190,120,255,${0.5 * a})`; ctx.lineWidth = Math.max(1, r * 0.02); ctx.beginPath(); ctx.arc(cx, cy, r * 0.93, 0, Math.PI * 2); ctx.stroke();   // 内側の紫のふち
+      ctx.save(); ctx.translate(cx - r * 0.38, cy - r * 0.42); ctx.rotate(-0.6); ctx.scale(1, 0.42);   // つや
+      glow(0, 0, r * 0.3, 'rgba(255,255,255,A)', 'rgba(255,255,255,0)', 0.45 * a); ctx.restore();
+      glow(cx, cy, r * (0.35 + 0.25 * hot), 'rgba(240,255,220,A)', 'rgba(180,255,140,0)', (0.35 + 0.5 * hot) * a);   // 芯の光
+      rune(cx, cy, r * 1.16, -el / 300, 9, `rgba(200,120,255,${0.6 * a})`, 2);   // 紫の切れ目の輪
+    },
+    cross(cx, cy, len, al, ang) {   // X の形に走る光の筋
+      [ang, -ang].forEach(t => {
+        const dx = Math.cos(t) * len, dy = Math.sin(t) * len;
+        const g = ctx.createLinearGradient(cx - dx, cy - dy, cx + dx, cy + dy);
+        g.addColorStop(0, 'rgba(120,255,120,0)'); g.addColorStop(0.5, `rgba(240,255,235,${al})`); g.addColorStop(1, 'rgba(120,255,120,0)');
+        ctx.strokeStyle = g; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(cx - dx, cy - dy); ctx.lineTo(cx + dx, cy + dy); ctx.stroke();
+        ctx.lineWidth = 12; ctx.globalAlpha = 0.25; ctx.stroke(); ctx.globalAlpha = 1;
+      });
+      glow(cx, cy, 60, 'rgba(255,255,255,A)', 'rgba(200,255,200,0)', al);
+    },
+    stream(st, cx, cy, S, r, k, inward) {   // まわりから玉へ吸いこまれる光の粒（すじを引く）
+      for (let i = 0; i < Math.round(7 * k); i++) { const ang = R(0, Math.PI * 2), d = Math.max(W, H) * R(0.45, 0.8); st.pt.push({ ang, d, v: R(0.025, 0.05), w: R(0.6, 1.4), c: Math.random() < 0.25 }); }
+      st.pt = st.pt.filter(p => {
+        const d0 = p.d; p.d *= 1 - p.v * inward; p.ang += 0.012 * p.w;
+        if (p.d < r * 1.05) return false;
+        const x0 = cx + Math.cos(p.ang) * d0, y0 = cy + Math.sin(p.ang) * d0, x1 = cx + Math.cos(p.ang) * p.d, y1 = cy + Math.sin(p.ang) * p.d;
+        ctx.strokeStyle = p.c ? 'rgba(220,150,255,.8)' : 'rgba(170,255,140,.85)'; ctx.lineWidth = 1.6 * p.w;
+        ctx.beginPath(); ctx.moveTo(x0 + (x0 - x1) * 1.5, y0 + (y0 - y1) * 1.5); ctx.lineTo(x1, y1); ctx.stroke();
+        return true;
+      });
+    },
+    bolt(cx, cy, r, len, al) {   // 玉から走る稲妻
+      const a0 = R(0, Math.PI * 2); let x = cx + Math.cos(a0) * r, y = cy + Math.sin(a0) * r;
+      ctx.strokeStyle = `rgba(220,255,210,${al})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x, y);
+      for (let i = 1; i <= 7; i++) { const t = i / 7, aa = a0 + R(-0.35, 0.35); x = cx + Math.cos(aa) * (r + len * t); y = cy + Math.sin(aa) * (r + len * t); ctx.lineTo(x, y); }
+      ctx.stroke();
+    },
+    // チャージ 1 回ごとに、大きな丸い枠が画面の外から真ん中へ縮んでくる。枠が通ったところ（枠の外）から、世界の色が新しい色に変わる。
+    // 枠が真ん中の玉に届いた瞬間、玉がひとまわり大きくなり、画面がゆれて光の筋が走る
+    gather(st, now, el, cx0, cy0, S) {
+      const b = Math.floor(el / this.BEAT), ph = (el % this.BEAT) / this.BEAT;
+      if (b !== st.beat) { st.beat = b; st.crossA = R(0.45, 0.75); }
+      const T = this.TINTS, cNew = T[(b + 1) % T.length].join(','), cOld = T[b % T.length].join(',');
+      const k = Math.min(1, ph / this.HIT), hitK = ph >= this.HIT ? Math.pow(1 - (ph - this.HIT) / (1 - this.HIT), 2) : 0;
+      const sh = hitK * 9, cx = cx0 + R(-sh, sh), cy = cy0 + R(-sh, sh);   // 届いた瞬間に画面がゆれる
+      const charges = b + (ph >= this.HIT ? 1 : 0);   // これまでに届いた回数
+      const r = S * (0.13 + 0.08 * Math.min(charges, 7)) * (1 + 0.18 * hitK);   // 玉は届くたびに大きくなる
+      const Rmax = Math.hypot(W, H) * 0.62, Rr = ph < this.HIT ? r + (Rmax - r) * (1 - Math.pow(k, 1.7)) : 0;   // 枠は、だんだん速く縮む
+      // 世界の色：枠の外は新しい色、枠の中はまだ前の色
+      this.tintFill(cNew, 1);
+      if (Rr > 0) {
+        ctx.save(); ctx.globalCompositeOperation = 'source-over'; ctx.fillStyle = `rgb(${cOld})`; ctx.beginPath(); ctx.arc(cx, cy, Rr, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = 'rgba(0,0,0,.85)'; ctx.lineWidth = 7; ctx.stroke();   // 枠の境目（黒いふち）
+        ctx.restore();
+      }
+      ctx.globalCompositeOperation = 'lighter';
+      if (Rr > 0) {   // 枠のふちの光（緑と紫）
+        ctx.strokeStyle = 'rgba(140,255,120,.75)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(cx, cy, Rr + 5, 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeStyle = 'rgba(190,100,255,.45)'; ctx.lineWidth = 10; ctx.beginPath(); ctx.arc(cx, cy, Rr + 12, 0, Math.PI * 2); ctx.stroke();
+      }
+      // 玉の後ろに広がる黄緑の光（届いた瞬間に強く光る）
+      const D = S * (1.0 + 0.12 * Math.min(charges, 7)) * (1 + 0.3 * hitK), gd = ctx.createRadialGradient(cx, cy, r, cx, cy, D);
+      gd.addColorStop(0, `rgba(200,255,90,${0.22 + 0.4 * hitK})`); gd.addColorStop(0.8, `rgba(170,240,60,${0.12 + 0.25 * hitK})`); gd.addColorStop(1, 'rgba(170,240,60,0)');
+      ctx.fillStyle = gd; ctx.beginPath(); ctx.arc(cx, cy, D, 0, Math.PI * 2); ctx.fill();
+      if (hitK > 0) {   // 届いた瞬間に玉から広がる輪
+        const q = 1 - hitK;
+        ctx.strokeStyle = `rgba(200,255,180,${0.8 * hitK})`; ctx.lineWidth = 2 + 6 * hitK; ctx.beginPath(); ctx.arc(cx, cy, r + q * S * 0.9, 0, Math.PI * 2); ctx.stroke();
+      }
+      this.ribbons(el, cx, cy, S, Math.min(1, el / 600), 1 + charges * 0.15);
+      this.stream(st, cx, cy, S, r, Math.min(1, el / 400) * 0.6, 1);
+      if (hitK > 0.25) this.cross(cx, cy, Math.max(W, H), hitK, st.crossA);
+      if (Math.random() < 0.15 + 0.7 * hitK) this.bolt(cx, cy, r, S * R(0.3, 0.9), 0.9);
+      this.ball(el, cx, cy, r, Math.min(1, el / 300), hitK);
+      st.r = r; st.ph = ph;
+    },
+    startFire(st) { st.el0 = performance.now() - st.t0; st.r0 = st.r || 30; },
+    // 放つ：いったん小さくぎゅっと縮んで（ため）、そこから一気にふくらんで画面いっぱいに飛んでくる
+    fire(st, ft, cx0, cy0, S) {
+      const el = st.el0 + ft;
+      const strobe = Math.floor(ft / 70) % 2;   // 色が速く点滅する
+      const sh = ft < 200 ? 4 : Math.max(0, 14 * (1 - (ft - 200) / 500)); const cx = cx0 + R(-sh, sh), cy = cy0 + R(-sh, sh);
+      let r;
+      if (ft < 200) { this.tintFill(strobe ? '0,0,0' : '8,48,16', 0.9); r = st.r0 * (1 - 0.35 * Math.sin(ft / 200 * Math.PI / 2)); }
+      else { const k = (ft - 200) / 480; this.tintFill(strobe ? '18,110,34' : '4,20,8', 0.75); r = st.r0 * 0.65 + Math.max(W, H) * 1.3 * Math.pow(Math.min(1, k), 2.2); }
+      ctx.globalCompositeOperation = 'lighter';
+      if (ft < 200) { this.stream(st, cx, cy, S, r, 2.2, 2.4); this.ribbons(el * 2, cx, cy, S * (1 - ft / 400), 1, 3); }
+      for (let i = 0; i < 3; i++) if (Math.random() < 0.8) this.bolt(cx, cy, r, S * R(0.4, 1.2), 1);
+      this.ball(el * 2, cx, cy, r, 1, ft < 200 ? 1 : 0.6);   // 玉を先に描き、光の線を上に重ねる
+      ctx.globalCompositeOperation = 'lighter';
+      if (ft >= 200) {
+        const q = (ft - 200) / 480;
+        for (let i = 0; i < 40; i++) {   // 放射状に走る集中線
+          const ang = i / 40 * Math.PI * 2 + i * 1.7, d0 = r * 0.9 + q * 60, d1 = d0 + Math.max(W, H) * 0.5;
+          ctx.strokeStyle = i % 3 ? `rgba(170,255,150,${0.55 * (1 - q * 0.5)})` : `rgba(220,150,255,${0.5 * (1 - q * 0.5)})`; ctx.lineWidth = i % 4 ? 2 : 5;
+          ctx.beginPath(); ctx.moveTo(cx + Math.cos(ang) * d0, cy + Math.sin(ang) * d0); ctx.lineTo(cx + Math.cos(ang) * d1, cy + Math.sin(ang) * d1); ctx.stroke();
+        }
+        for (let i = 0; i < 3; i++) { const qq = q - i * 0.15; if (qq <= 0) continue;   // 衝撃波
+          ctx.strokeStyle = `rgba(220,255,210,${Math.max(0, 0.9 - qq)})`; ctx.lineWidth = 10 - i * 3; ctx.beginPath(); ctx.arc(cx, cy, r + qq * Math.max(W, H), 0, Math.PI * 2); ctx.stroke(); }
+        this.cross(cx, cy, Math.max(W, H) * 1.4, Math.max(0, 1 - q * 0.6), 0.6);
+      }
+      if (ft < 200) glow(cx, cy, st.r0 * 3, 'rgba(255,255,255,A)', 'rgba(200,255,200,0)', ft / 200);   // ため：中心が白く光る
+      else glow(cx, cy, r * 0.9, 'rgba(255,255,240,A)', 'rgba(200,255,180,0)', Math.min(0.9, (ft - 200) / 300));   // 放たれた玉の中心からあふれる白い光
+    },
+    cover: [222, 255, 214]
+  };
+
   // ---------------------------------------------------------------- 緊急迎撃（黒×紫×緑の警報。六角形と光の輪の障壁を、光のビームが突き破る）
   const ALERT = {
     label: '解析中', glowColor: '#b45cff',
@@ -1114,7 +1251,7 @@ const Fx = (() => {
     cover: [246, 244, 255]
   };
 
-  const SCENES = [CUBE, TRACK, FLAME, ALERT];
+  const SCENES = [CUBE, TRACK, FLAME, ALERT, BOSS];
   let lastPick = -1;
   try { lastPick = Number(sessionStorage.getItem('pb_fx')) ; } catch (e) {}
   function pick() {   // 前回と同じものは続けて出さない
