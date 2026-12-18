@@ -33,7 +33,8 @@
   #loading { text-align:center; padding:24px 0 24px; }
   /* 読み込み中：散らばった六角形（水色の塗り・細い線）。線の上を、先が光る流れ星のような光が、残像を引きながら走る */
   /* 受け取るときの演出：光のキューブが集まって、こちらへ放たれる */
-  #fx { position:fixed; inset:0; z-index:50; opacity:0; transition:opacity .3s; pointer-events:none; }
+  #fx { position:fixed; left:0; top:0; width:100vw; height:100vh; height:100lvh; z-index:50; background:#000; opacity:0; transition:opacity .3s; pointer-events:none; overflow:hidden; }
+  html.fxOn, html.fxOn body { overflow:hidden; overscroll-behavior:none; }   /* 演出中は下のページが動かないようにする */
   #fx.on { opacity:1; pointer-events:auto; }
   #fx canvas { position:absolute; inset:0; width:100%; height:100%; }
   #fxText { position:absolute; left:0; right:0; bottom:16%; text-align:center; color:#eafff8; font-weight:900; font-size:20px; letter-spacing:4px;
@@ -406,7 +407,7 @@ function quotaMessage() {
 //   track … 緑の追跡レーダー。点滅する信号が街の地図の上を近づいてくる。最後はロックオンして衝撃波が広がる（探偵）
 //   flame … 黒に近い赤の中で炎がゆらめき、灯火が 1 つずつともって明るくなる。最後は炎の斬撃が走り、画面が明るくなる
 //   alert … 黒×紫×緑の警報（シールドはオレンジ）。六角形の網目4層と光の輪のシールドが脈打ち、最後は光のビームが突き刺さって障壁が割れ、かけらが飛び散る
-//   通信中は「集める・ためる」動き、通信が終わったら（短くても最低 2 秒は見せる）「放つ」動き → 光が画面を覆う → 完成画面
+//   通信中は「集める・ためる」動き、通信が終わったら（短くても最低 3 秒は見せる）「放つ」動き → 光が画面を覆う → 完成画面
 const Fx = (() => {
   const box = document.getElementById('fx'), cv = document.getElementById('fxCv'), ctx = cv.getContext('2d');
   const txt = document.getElementById('fxText');
@@ -414,7 +415,9 @@ const Fx = (() => {
   let W = 0, H = 0, DPR = 1, run = null;
   const R = (a, b) => a + Math.random() * (b - a);
   function size() {
-    DPR = Math.min(2, window.devicePixelRatio || 1); W = innerWidth; H = innerHeight;
+    // 演出の箱の実際の大きさに合わせる（スマホのアドレスバーの出し入れで高さが変わっても、引き伸ばされないように）
+    const b = box.getBoundingClientRect();
+    DPR = Math.min(2, window.devicePixelRatio || 1); W = Math.round(b.width) || innerWidth; H = Math.round(b.height) || innerHeight;
     cv.width = W * DPR; cv.height = H * DPR; ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   }
   function radialBg(stops, a) {
@@ -710,54 +713,135 @@ const Fx = (() => {
     ctx.globalAlpha = Math.max(0, Math.min(1, a)); ctx.drawImage(SPR[i], x - r, y - r, r * 2, r * 2);
   };
   const FLAME = {
-    label: '作成中', glowColor: '#ff8a2a',
+    label: '作成中', glowColor: '#ff8a2a', coverStart: 980,   // 龍と斬撃が画面の外へ出きってから、光が画面を覆う
     N: 14, STEP: 260, ACC: 0.86,   // 灯火の組の数、最初の間かく（ミリ秒）、奥へ行くほど間かくを縮める割合（だんだん速く奥へ走る）
-    bg: a => radialBg([[0, 'rgba(58,10,6,A)'], [0.55, 'rgba(28,4,4,A)'], [1, 'rgba(8,1,2,A)']], a),
-    init: st => { st.fl = []; st.lit = 0; st.slash = []; st.lamps = null; },
+    bg: a => radialBg([[0, 'rgba(62,12,6,A)'], [0.55, 'rgba(30,5,4,A)'], [1, 'rgba(8,1,2,A)']], a),
+    init: st => { st.fl = []; st.lit = 0; st.slash = []; st.lamps = null; st.dh = []; st.dp = []; st.tongue = []; },
     ready: st => st.lit >= FLAME.N,
     // 灯火は左右 2 列。遠近法で、手前（大きく・下）から奥（小さく・消失点の近く）へ並べる
     lampsOf(st, cx, cy, S) {
       if (!st.lamps) {
         const vx = cx, vy = cy - S * 0.15;            // 消失点
-        const X0 = Math.min(W * 0.4, S * 1.3), Y0 = H * 0.76 - vy;   // 手前のいちばん近い灯火の位置（消失点からのずれ）
+        const X0 = Math.min(W * 0.4, S * 1.3), Y0 = H * 0.72 - vy;   // 手前のいちばん近い灯火の位置（消失点からのずれ）
         st.lamps = [];
         for (let i = 0; i < this.N; i++) {
           const z = 1 + i * 0.55 + i * i * 0.07;        // 奥ほど大きい（奥へ行くほど間があいて、消失点の近くまで並ぶ）
-          [-1, 1].forEach(side => st.lamps.push({ x: vx + side * X0 / z, y: vy + Y0 / z, s: 1.5 / z, i, on: 0, parts: [] }));
+          [-1, 1].forEach(side => st.lamps.push({ x: vx + side * X0 / z, y: vy + Y0 / z, s: 1.5 / z, i, on: 0, parts: [], side }));
         }
         st.vp = [vx, vy, X0, Y0];
       }
       return st.lamps;
     },
-    // 下からゆらめいてのぼる炎（画面の下のふち全体）
+    // 下からうねりながらのぼる炎（画面の下のふち全体）と、舞い上がる火の粉
     flames(st, el, k) {
-      const n = Math.round(7 * k);
-      for (let i = 0; i < n; i++) st.fl.push({ x: R(-20, W + 20), y: H + R(0, 30), vx: R(-0.4, 0.4), vy: R(-3.0, -1.5), r: R(24, 52), life: 0, d: R(0.009, 0.016), w: R(0, 6) });
-      if (Math.random() < 0.5 * k) st.fl.push({ x: R(0, W), y: H, vx: R(-0.6, 0.6), vy: R(-4, -2.2), r: R(1.5, 3), life: 0, d: R(0.004, 0.008), w: R(0, 6), ember: true });   // 火の粉
+      const n = Math.round(10 * k);
+      for (let i = 0; i < n; i++) st.fl.push({ x: R(-30, W + 30), y: H + R(0, 40), vx: R(-0.5, 0.5), vy: R(-3.6, -1.8), r: R(26, 60), life: 0, d: R(0.008, 0.014), w: R(0, 6) });
+      for (let i = 0; i < 2; i++) if (Math.random() < 0.7 * k) st.fl.push({ x: R(0, W), y: H * R(0.7, 1.02), vx: R(-0.8, 0.8), vy: R(-4.5, -2.2), r: R(1.4, 3), life: 0, d: R(0.004, 0.009), w: R(0, 6), ember: true });   // 火の粉
       st.fl = st.fl.filter(p => {
-        p.life += p.d; p.x += p.vx + Math.sin(el / 180 + p.w + p.y / 60) * (p.ember ? 1.2 : 0.8); p.y += p.vy * (p.ember ? 1.4 : 1);
-        if (p.ember) spr(p.x, p.y, p.r * 3, 0.15 + p.life * 0.6, 1 - p.life);
-        else spr(p.x, p.y, p.r * (1 - p.life * 0.6), 0.42 + p.life * 0.58, (1 - p.life) * 0.32 * k);   // 背景の炎は赤〜オレンジで、ゆらゆらのぼる
-        return p.life < 1 && p.y > -50;
+        p.life += p.d;
+        // 炎は横にうねりながらのぼる（場所ごとに向きの違う、ゆっくりした流れ）
+        p.x += p.vx + Math.sin(el / 210 + p.w + p.y / 70) * (p.ember ? 1.5 : 1.1) + Math.sin(el / 900 + p.y / 200) * 0.6;
+        p.y += p.vy * (p.ember ? 1.4 : 1) * (1 + p.life * 0.4);
+        if (p.ember) spr(p.x, p.y, p.r * 3, 0.1 + p.life * 0.6, 1 - p.life);
+        else spr(p.x, p.y, p.r * (1 - p.life * 0.55), 0.36 + p.life * 0.62, (1 - p.life) * 0.36 * k);
+        return p.life < 1 && p.y > -60;
       });
       ctx.globalAlpha = 1;
     },
-    // 灯火（小さな炎がゆらゆら。下には水面に映ったような光）
+    // 灯火の土台：木の枝を 3 本、交差させて組んだもの（焚き火の三脚のように）。枝の上の先は炎の中に入る
+    base(L, a) {
+      const k = L.s, x = L.x, y = L.y + 5 * k, h = 46 * k, lit = Math.min(1, Math.max(0, L.on));
+      ctx.save(); ctx.globalCompositeOperation = 'source-over'; ctx.lineCap = 'round';
+      [[-0.46, 1, 7], [0.42, 1.02, 6.4], [0.06 * L.side, 0.86, 5.6]].forEach(([ang, len, lw], i) => {
+        const dx = Math.sin(ang), dy = Math.cos(ang);
+        const x0 = x - dx * h * 0.34, y0 = y - dy * h * 0.34, x1 = x + dx * h * len, y1 = y + dy * h * len;
+        const g = ctx.createLinearGradient(x0, y0, x1, y1);   // 上は火で赤く焼け、下は焦げた茶色
+        g.addColorStop(0, `rgba(${Math.round(70 + 170 * lit)},${Math.round(26 + 70 * lit)},10,${a})`);
+        g.addColorStop(0.3, `rgba(${Math.round(70 + 60 * lit)},${Math.round(38 + 20 * lit)},18,${a})`);
+        g.addColorStop(1, `rgba(34,18,9,${a})`);
+        ctx.strokeStyle = g; ctx.lineWidth = lw * k;
+        ctx.beginPath(); ctx.moveTo(x0, y0); ctx.quadraticCurveTo((x0 + x1) / 2 + (i - 1) * 4 * k, (y0 + y1) / 2 + 2 * k, x1, y1); ctx.stroke();
+        const tx = x + dx * h * 0.55, ty = y + dy * h * 0.55, sd = i % 2 ? 1 : -1;   // 小枝
+        ctx.lineWidth = 2 * k; ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(tx + sd * 10 * k, ty - 6 * k); ctx.stroke();
+      });
+      ctx.strokeStyle = `rgba(110,72,36,${a})`; ctx.lineWidth = 2.4 * k;   // 交差したところを縛るひも
+      ctx.beginPath(); ctx.ellipse(x, y + 1 * k, 7 * k, 3.2 * k, 0.2, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
+    },
+    // 灯火（土台の上でゆらめく炎。舌のように伸びて流れる）
     lamp(L, el, gl) {
       if (L.on <= 0) return;
-      const a = Math.min(1, L.on);
-      const k = L.s;   // 遠近の大きさ
-      for (let i = 0; i < 2; i++) L.parts.push({ x: L.x + R(-4, 4) * k, y: L.y, vy: R(-1.6, -0.9) * k, r: R(8, 14) * k, life: 0, d: R(0.03, 0.05), w: R(0, 6) });
+      const a = Math.min(1, L.on), k = L.s;
+      for (let i = 0; i < 3; i++) L.parts.push({ x: L.x + R(-5, 5) * k, y: L.y, vy: R(-2.0, -1.1) * k, r: R(8, 15) * k, life: 0, d: R(0.028, 0.045), w: R(0, 6) });
       L.parts = L.parts.filter(p => {
-        p.life += p.d; p.y += p.vy; p.x += Math.sin(el / 90 + p.w) * 0.5 * k;
+        p.life += p.d; p.y += p.vy * (1 + p.life); p.x += Math.sin(el / 80 + p.w + p.life * 4) * 0.9 * k * (0.4 + p.life);
         spr(p.x, p.y, p.r * (1 - p.life * 0.7), p.life * 0.9, (1 - p.life) * a);
         return p.life < 1;
       });
       ctx.globalAlpha = 1;
-      glow(L.x, L.y - 8 * k, 46 * k * a * gl, 'rgba(255,150,50,A)', 'rgba(255,120,30,0)', 0.45 * a);
-      ctx.save(); ctx.translate(L.x, L.y + 26 * k); ctx.scale(0.5, 2.2);   // 水面の映り込み（縦に伸びた、ゆれる光）
-      glow(Math.sin(el / 140 + L.x) * 3 * k, 0, 12 * k, 'rgba(255,140,40,A)', 'rgba(255,120,30,0)', 0.35 * a);
+      glow(L.x, L.y - 8 * k, 50 * k * a * gl, 'rgba(255,150,50,A)', 'rgba(255,120,30,0)', 0.5 * a);
+      ctx.save(); ctx.translate(L.x, L.y + 50 * k); ctx.scale(1.6, 0.4);   // 地面を照らす光
+      glow(0, 0, 26 * k, 'rgba(255,130,40,A)', 'rgba(255,120,30,0)', 0.35 * a);
       ctx.restore();
+    },
+    // ---- 炎の龍：頭が先を行き、胴は頭の通った道をなぞってうねる。胴からは炎が流れて後ろへたなびく
+    dragon(st, el, hx, hy, sc, a, fast) {
+      // 頭の通った道を、一定の間かく（約 6px）で覚える。画面のコマ数がちがっても、胴の長さが変わらないように
+      if (st.dh.length > 1 && Math.hypot(st.dh[1][0] - hx, st.dh[1][1] - hy) < 6) st.dh[0] = [hx, hy, sc];   // [0] はいまの頭、[1] から先が覚えた点
+      else { st.dh.unshift([hx, hy, sc]); if (st.dh.length > 110) st.dh.length = 110; }
+      const P0 = st.dh, n = P0.length; if (n < 4) return;
+      const rad = t => (3 + 16 * Math.pow(1 - t, 0.55));                  // 胴の太さ（頭が太く、しっぽは細い）
+      // 胴は、通った道の上でさらに波打つ（頭からしっぽへ波が流れて、生きているようにうねる）
+      const P = P0.map(([x, y, s], i) => {
+        const [xb, yb] = P0[Math.max(0, i - 1)], [xc, yc] = P0[Math.min(n - 1, i + 1)], l = Math.hypot(xb - xc, yb - yc) || 1;
+        const o = Math.sin(el / 110 - i * 0.32) * rad(i / 109) * s * 0.45 * Math.min(1, i / 6);
+        return [x - (yb - yc) / l * o, y + (xb - xc) / l * o, s];
+      });
+      // 胴から流れ出る炎（後ろへたなびき、のぼって消える）
+      for (let j = 0; j < (fast ? 10 : 6); j++) {
+        const i = 2 + (Math.random() * (n - 3) | 0), [x, y, s] = P[i], [x2, y2] = P[Math.min(n - 1, i + 2)];
+        st.dp.push({ x: x + R(-6, 6), y: y + R(-6, 6), vx: (x2 - x) * 0.08 + R(-0.6, 0.6), vy: (y2 - y) * 0.08 - R(0.6, 1.8), r: rad(i / 109) * s * R(0.7, 1.2), life: 0, d: R(0.03, 0.06), w: R(0, 6) });
+      }
+      st.dp = st.dp.filter(p => {
+        p.life += p.d; p.x += p.vx + Math.sin(el / 90 + p.w) * 0.7; p.y += p.vy; p.vy -= 0.05;
+        spr(p.x, p.y, p.r * (1.1 - p.life * 0.6), 0.25 + p.life * 0.7, (1 - p.life) * 0.7 * a);
+        return p.life < 1;
+      });
+      // 胴を包んで燃える炎（しっぽから頭へ。点と点の間があいたら、あいだを埋める）
+      for (let i = n - 1; i >= 1; i--) {
+        const [x, y, s] = P[i], [xa, ya] = P[i - 1], t = i / 109, r = rad(t) * s;
+        const d = Math.hypot(xa - x, ya - y), m = Math.min(6, Math.max(1, Math.ceil(d / (r * 0.85))));
+        const fl = 1 + 0.18 * Math.sin(el / 45 + i * 0.9);   // ゆらめき
+        for (let q = 0; q < m; q++) {
+          const u = q / m, px = x + (xa - x) * u, py = y + (ya - y) * u;
+          spr(px, py, r * 2.1 * fl, 0.6 + 0.35 * t, 0.34 * a);              // 外側の赤い炎
+          if (q === 0) spr(px + R(-3, 3), py + R(-3, 3), r * 1.0 * fl, 0.2 + 0.55 * t, 0.36 * a);   // ゆらめく芯の炎
+        }
+        if (i % 5 === 2 && i < n - 8) {   // 背中に沿って、後ろへなびく炎のたてがみ（長さがゆらゆら変わる）
+          const dl = Math.hypot(xa - x, ya - y) || 1, dx = (xa - x) / dl, dy = (ya - y) / dl, L = r * (2.0 + 0.9 * Math.sin(el / 80 + i * 0.7));
+          for (let q = 1; q <= 4; q++) { const k = q / 4; spr(x - dy * L * k - dx * L * k * 0.8, y + dx * L * k - dy * L * k * 0.8, r * (0.85 - k * 0.5), 0.25 + k * 0.6, (0.75 - k * 0.35) * a); }
+        }
+      }
+      ctx.globalAlpha = 1;
+      // 頭：はっきりした顔は描かず、大きな炎のかたまりにする。後ろへ流れる 2 本の炎の筋が、角やたてがみのように見える
+      const [x0, y0] = P[0], [x3, y3] = P[Math.min(3, n - 1)], ang = Math.atan2(y0 - y3, x0 - x3), u = 30 * sc;
+      const fx = Math.cos(ang), fy = Math.sin(ang), sx = -fy, sy = fx;
+      glow(x0, y0, u * 2.8, 'rgba(255,150,50,A)', 'rgba(255,90,20,0)', 0.5 * a);
+      for (let q = 0; q < 6; q++) {   // 頭のかたまり（前へとがって、ゆらめく）
+        const d = (q / 5 - 0.3) * u * 1.3, w = Math.sin(el / 60 + q * 1.7) * u * 0.12;
+        spr(x0 + fx * d + sx * w, y0 + fy * d + sy * w, u * (0.95 - q * 0.09) * (1 + 0.15 * Math.sin(el / 45 + q)), 0.1 + q * 0.06, 0.75 * a);
+      }
+      [-1, 1].forEach(sd => {   // 後ろへ流れる炎の筋（先へ行くほど細く赤く、波打つ）
+        for (let q = 1; q <= 10; q++) {
+          const k = q / 10, back = u * (0.3 + k * 2.8), side = sd * u * (0.5 + k * 1.2) + Math.sin(el / 90 - q * 0.8 + sd) * u * 0.3 * k;
+          spr(x0 - fx * back + sx * side, y0 - fy * back + sy * side, u * (0.42 - k * 0.3), 0.08 + k * 0.6, (1 - k * 0.45) * a);
+        }
+      });
+      ctx.globalAlpha = 1;
+    },
+    dragonPath(el, cx) {   // 待っているあいだ、龍は画面の上の方を大きく 8 の字にうねって飛ぶ
+      const t = el / 1000;
+      return [cx + W * 0.36 * Math.sin(t * 1.15 - 1.3) + Math.sin(t * 3.3) * W * 0.03, H * 0.33 + H * 0.15 * Math.sin(t * 2.3 + 0.4), 1 + 0.15 * Math.sin(t * 1.15)];
     },
     gather(st, now, el, cx, cy, S) {
       const L = this.lampsOf(st, cx, cy, S);
@@ -767,64 +851,87 @@ const Fx = (() => {
       while (lit < this.N && el >= tt) { lit++; tt += this.STEP * Math.pow(this.ACC, lit); }
       st.lit = lit;
       const bright = st.lit / this.N;
-      glow(cx, H * 0.9, Math.max(W, H) * 0.8, 'rgba(255,80,20,A)', 'rgba(255,60,10,0)', 0.10 + 0.22 * bright);   // 灯火が増えるほど明るく
-      this.flames(st, el, k * (0.6 + 0.4 * bright));
+      glow(cx, H * 0.95, Math.max(W, H) * 0.85, 'rgba(255,80,20,A)', 'rgba(255,60,10,0)', 0.14 + 0.24 * bright);   // 灯火が増えるほど明るく
+      this.flames(st, el, k * (0.65 + 0.35 * bright));
       // 灯火の並ぶ道（消失点へ向かう、うっすらした 2 本の線）
       const [vx, vy, X0, Y0] = st.vp;
       ctx.strokeStyle = `rgba(255,120,50,${0.10 + 0.12 * bright})`; ctx.lineWidth = 1.5;
       [-1, 1].forEach(sd => { ctx.beginPath(); ctx.moveTo(vx + sd * X0 * 1.15, H); ctx.lineTo(vx + sd * X0 * 0.05, vy + Y0 * 0.05); ctx.stroke(); });
-      // 手前のペアから順に、奥へ向かって 1 組ずつともる（奥から描いて、手前が上に重なるようにする）
+      // 奥から描いて、手前が上に重なるようにする
       L.slice().sort((p, q) => q.i - p.i).forEach(l => {
         if (l.i < st.lit) {
           if (l.on === 0) { l.on = 0.01; l.flash = 1; }
           l.on = Math.min(1, l.on + 0.08);
-          if (l.flash > 0) { glow(l.x, l.y - 6 * l.s, 70 * l.s * l.flash, 'rgba(255,230,160,A)', 'rgba(255,180,80,0)', l.flash); l.flash -= 0.08; }   // ともった瞬間の光
         }
+        this.base(l, k);
+        if (l.flash > 0) { glow(l.x, l.y - 6 * l.s, 70 * l.s * l.flash, 'rgba(255,230,160,A)', 'rgba(255,180,80,0)', l.flash); l.flash -= 0.08; }   // ともった瞬間の光
         this.lamp(l, el, 1);
       });
+      const [hx, hy, s] = this.dragonPath(el, cx);
+      this.dragon(st, el, hx, hy, s, Math.min(1, el / 700), false);
     },
     startFire(st, cx, cy, S) {
       st.el0 = performance.now() - st.t0;
-      for (let i = 0; i < 140; i++) st.slash.push({ t: R(0, 1), off: R(-1, 1), v: R(2, 7), r: R(6, 22), life: 0, d: R(0.02, 0.045) });
+      st.d0 = st.dh[0] ? [st.dh[0][0], st.dh[0][1]] : [cx, cy];
     },
-    // 炎の斬撃：大きな三日月の弧が、左下から右上へ一気に走る。弧から炎と火の粉が外へ飛ぶ
+    // 帯（斬撃が通った跡。先ほど太く、炎の舌が外へ流れる）
+    trail(A, u, nn, Ln, p0, p1, w, col, jag, ft) {
+      const n = 48; ctx.beginPath();
+      for (let i = 0; i <= n; i++) { const t = i / n, s = p0 + (p1 - p0) * t, ww = w * Math.pow(t, 1.25) * (1 + jag * Math.sin(t * 38 - ft / 16)); ctx.lineTo(A[0] + u[0] * Ln * s + nn[0] * ww, A[1] + u[1] * Ln * s + nn[1] * ww); }
+      for (let i = n; i >= 0; i--) { const t = i / n, s = p0 + (p1 - p0) * t, ww = w * 0.75 * Math.pow(t, 1.25) * (1 + jag * Math.sin(t * 31 - ft / 19 + 2)); ctx.lineTo(A[0] + u[0] * Ln * s - nn[0] * ww, A[1] + u[1] * Ln * s - nn[1] * ww); }
+      ctx.closePath(); ctx.fillStyle = col; ctx.fill();
+    },
+    // 飛ぶ斬撃（進む向きにふくらんだ三日月。ふちは炎のようにゆらめく）
+    crescent(Q, u, Rr, th, col, jag, ft) {
+      const C = [Q[0] - u[0] * Rr, Q[1] - u[1] * Rr], a0 = Math.atan2(u[1], u[0]), sp = 0.95, n = 44;
+      ctx.beginPath();
+      for (let i = 0; i <= n; i++) { const t = i / n, a = a0 - sp + 2 * sp * t, ww = th * Math.pow(Math.sin(Math.PI * t), 0.9) * (1 + jag * Math.sin(t * 30 + ft / 14)); ctx.lineTo(C[0] + Math.cos(a) * (Rr + ww * 0.35), C[1] + Math.sin(a) * (Rr + ww * 0.35)); }
+      for (let i = n; i >= 0; i--) { const t = i / n, a = a0 - sp + 2 * sp * t, ww = th * Math.pow(Math.sin(Math.PI * t), 0.9); ctx.lineTo(C[0] + Math.cos(a) * (Rr - ww), C[1] + Math.sin(a) * (Rr - ww)); }
+      ctx.closePath(); ctx.fillStyle = col; ctx.fill();
+    },
+    // 炎の斬撃：左下から右上へ、燃える三日月の斬撃が飛ぶ。龍はそのまわりを渦を巻いて回りながら、斬撃といっしょに画面の外へ
     fire(st, ft, cx, cy, S) {
       const el = st.el0 + ft;
-      this.flames(st, el, 1);
-      (st.lamps || []).slice().sort((p, q) => q.i - p.i).forEach(l => this.lamp(l, el, 1 + ft / 300));
-      const sweep = Math.min(1, ft / 260), fade = Math.max(0, 1 - Math.max(0, ft - 380) / 400);
-      // 画面の左上のはしから右下のはしまで、画面のまんなかを通って走る大きな弧（少し左下へふくらむ）。外側のふちは炎のようにゆらめく
-      const Ax = -W * 0.1, Ay = -H * 0.06, Bx = W * 1.1, By = H * 1.06;   // 始まり（左上のはしの外）と終わり（右下のはしの外）
-      const L2 = Math.hypot(Bx - Ax, By - Ay), hS = L2 * 0.06;               // 弦の長さと、ふくらみ
-      const Rc = (L2 * L2 / 4 + hS * hS) / (2 * hS);
-      const nx = -(By - Ay) / L2, ny = (Bx - Ax) / L2;                       // 弦に直角（左下向き）
-      const Cx = (Ax + Bx) / 2 - nx * (Rc - hS), Cy = (Ay + By) / 2 - ny * (Rc - hS);
-      const aA = Math.atan2(Ay - Cy, Ax - Cx), aB = Math.atan2(By - Cy, Bx - Cx);
-      let dA = aB - aA; if (dA > Math.PI) dA -= Math.PI * 2; if (dA < -Math.PI) dA += Math.PI * 2;
-      const a0 = aA, span = -dA, a1 = a0 - span * sweep;
-      const P = (a, d) => [Cx + Math.cos(a) * (Rc + d), Cy + Math.sin(a) * (Rc + d)];
-      const band = (w, col, jag) => {   // 弧の太さは真ん中ほど太く、両はしは細い（三日月）
-        ctx.beginPath();
-        const n = 64;
-        for (let i = 0; i <= n; i++) { const t = i / n, a = a0 + (a1 - a0) * t, ww = w * Math.pow(Math.sin(Math.PI * t), 0.8) * (1 + jag * Math.sin(t * 46 + ft / 25)); ctx.lineTo(...P(a, ww)); }
-        for (let i = n; i >= 0; i--) { const t = i / n, a = a0 + (a1 - a0) * t, ww = w * 0.55 * Math.pow(Math.sin(Math.PI * t), 0.8); ctx.lineTo(...P(a, -ww)); }
-        ctx.closePath(); ctx.fillStyle = col; ctx.fill();
-      };
-      band(S * 0.62, `rgba(190,25,8,${0.5 * fade})`, 0.35);
-      band(S * 0.42, `rgba(255,95,15,${0.75 * fade})`, 0.25);
-      band(S * 0.22, `rgba(255,190,60,${0.95 * fade})`, 0.12);
-      band(S * 0.09, `rgba(255,255,235,${fade})`, 0);
-      st.slash.forEach(p => {   // 弧からちぎれて飛ぶ炎
-        if (p.t > sweep) return;
-        p.life += p.d;
-        if (p.life >= 1) return;
-        const [x, y] = P(a0 - span * p.t, p.off * S * 0.28 + p.life * p.v * 40);
-        spr(x, y - p.life * 40, p.r * (1 - p.life * 0.5), p.life, (1 - p.life) * fade);
+      this.flames(st, el, 1.25);
+      (st.lamps || []).slice().sort((p, q) => q.i - p.i).forEach(l => { this.base(l, 1); this.lamp(l, el, 1 + ft / 300); });
+      const A = [-W * 0.18, H * 0.92], B = [W * 1.18, H * 0.06];
+      const Ln = Math.hypot(B[0] - A[0], B[1] - A[1]), u = [(B[0] - A[0]) / Ln, (B[1] - A[1]) / Ln], nn = [-u[1], u[0]];
+      const q = Math.min(1, ft / 760), p = 1.45 * Math.pow(q, 1.45);           // だんだん速く
+      const Q = [A[0] + u[0] * Ln * p, A[1] + u[1] * Ln * p];
+      const fade = Math.max(0, 1 - Math.max(0, ft - 720) / 300);
+      // 斬撃の通った跡（燃えながら残る）
+      const p0 = Math.max(0, p - 0.75);
+      this.trail(A, u, nn, Ln, p0, p, S * 0.55, `rgba(170,20,6,${0.45 * fade})`, 0.4, ft);
+      this.trail(A, u, nn, Ln, p0, p, S * 0.36, `rgba(255,90,15,${0.6 * fade})`, 0.3, ft);
+      this.trail(A, u, nn, Ln, p0, p, S * 0.16, `rgba(255,200,80,${0.85 * fade})`, 0.18, ft);
+      this.trail(A, u, nn, Ln, p0, p, S * 0.05, `rgba(255,255,235,${fade})`, 0, ft);
+      // 斬撃の先から、炎の舌と火の粉が後ろへ流れる
+      for (let i = 0; i < 9; i++) {
+        const side = Math.random() < 0.5 ? -1 : 1, off = R(0.1, 0.9) * S * 0.8 * side;
+        st.slash.push({ x: Q[0] + nn[0] * off, y: Q[1] + nn[1] * off, vx: -u[0] * R(4, 11) + nn[0] * side * R(0, 3), vy: -u[1] * R(4, 11) + nn[1] * side * R(0, 3) - R(0, 1.5), r: R(10, 26), life: 0, d: R(0.025, 0.05), w: R(0, 6), ember: Math.random() < 0.3 });
+      }
+      st.slash = st.slash.filter(o => {
+        o.life += o.d; o.x += o.vx + Math.sin(el / 60 + o.w) * 1.2; o.y += o.vy; o.vx *= 0.97; o.vy = o.vy * 0.97 - 0.08;
+        spr(o.x, o.y, (o.ember ? 4 : o.r) * (1 - o.life * 0.4), o.ember ? 0.1 + o.life * 0.5 : 0.2 + o.life * 0.75, (1 - o.life) * (o.ember ? 1 : 0.75));
+        return o.life < 1;
       });
       ctx.globalAlpha = 1;
-      const tip = P(a1, 0);
-      glow(tip[0], tip[1], S * 0.6, 'rgba(255,240,200,A)', 'rgba(255,180,80,0)', 0.9 * (1 - sweep * 0.3) * fade);   // 先端の光
-      glow(cx, cy, Math.max(W, H) * (0.3 + ft / 600), 'rgba(255,200,120,A)', 'rgba(255,140,60,0)', Math.min(0.9, Math.max(0, ft - 250) / 500));   // 画面が明るくなっていく
+      // 三日月の斬撃（だんだん大きく）
+      const Rr = S * (1.0 + 0.5 * q);
+      this.crescent(Q, u, Rr, S * 0.46, `rgba(190,25,8,${0.55 * fade})`, 0.3, ft);
+      this.crescent(Q, u, Rr, S * 0.32, `rgba(255,100,18,${0.8 * fade})`, 0.22, ft);
+      this.crescent(Q, u, Rr, S * 0.17, `rgba(255,200,80,${0.95 * fade})`, 0.12, ft);
+      this.crescent(Q, u, Rr, S * 0.06, `rgba(255,255,240,${fade})`, 0, ft);
+      glow(Q[0], Q[1], S * 1.1, 'rgba(255,230,170,A)', 'rgba(255,150,60,0)', 0.7 * fade);
+      if (ft < 220) glow(A[0] + W * 0.1, A[1] - H * 0.05, S * 2.2, 'rgba(255,240,200,A)', 'rgba(255,160,60,0)', 1 - ft / 220);   // 放った瞬間の光
+      // 龍：斬撃のまわりを渦を巻いて回りながら、いっしょに進む
+      const ph = ft / 1000 * Math.PI * 2 * 2.4, rr = S * (0.85 - 0.25 * q);
+      let hx = Q[0] + nn[0] * rr * Math.sin(ph) + u[0] * rr * 0.4 * Math.cos(ph), hy = Q[1] + nn[1] * rr * Math.sin(ph) + u[1] * rr * 0.4 * Math.cos(ph);
+      const w = Math.min(1, ft / 380), e = w * w * (3 - 2 * w);   // はじめは、飛んでいた道から、近づいてくる斬撃へ飛びこむ
+      const [gx, gy] = this.dragonPath(el, cx);
+      hx = gx + (hx - gx) * e; hy = gy + (hy - gy) * e;
+      this.dragon(st, el, hx, hy, 1.15 + 0.3 * Math.cos(ph), 1, true);
+      glow(cx, cy, Math.max(W, H) * (0.3 + ft / 700), 'rgba(255,200,120,A)', 'rgba(255,140,60,0)', Math.min(0.9, Math.max(0, ft - 560) / 420));   // 画面が明るくなっていく
     },
     cover: [255, 246, 232]
   };
@@ -1021,27 +1128,29 @@ const Fx = (() => {
 
   function start() {
     if (run) run.stop();
-    size(); box.classList.add('on'); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    size(); box.classList.add('on'); document.documentElement.classList.add('fxOn'); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
     const sc = pick();
     txt.style.opacity = 1; txt.textContent = sc.label;
     txt.style.textShadow = `0 0 8px ${sc.glowColor}, 0 0 18px ${sc.glowColor}`;
     const st = { t0: performance.now(), done: false, phase: 'gather', fireAt: 0, coverAt: 0, raf: 0, onCover: null, out: false };
     sc.init(st);
     const frame = real => {
+      const bb = box.getBoundingClientRect();   // 画面の大きさが変わったら、すぐ合わせ直す
+      if (Math.round(bb.width) !== W || Math.round(bb.height) !== H) { size(); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; }
       const now = window.__fxClock != null ? st.t0 + window.__fxClock : real;   // 見た目の確認用（時間を止めて 1 コマずつ見る）
       const el = now - st.t0, cx = W / 2, cy = H * 0.45, S = Math.min(W, H) * 0.34;
       ctx.clearRect(0, 0, W, H);
       ctx.globalCompositeOperation = 'source-over';
-      sc.bg(Math.min(1, el / 300) * 0.97);
+      sc.bg(1);   // 後ろのページは透けさせない
       ctx.globalCompositeOperation = 'lighter';
       if (st.phase === 'gather') {
         sc.gather(st, now, el, cx, cy, S);
         if (el > 8000 && !st.slow) { st.slow = true; txt.innerHTML = sc.label + '<br><small style="font-size:12px;letter-spacing:1px">通信に時間がかかっています。そのままお待ちください</small>'; }
-        if (st.done && el > 2200 && sc.ready(st)) { st.phase = 'fire'; st.fireAt = now; sc.startFire(st, cx, cy, S); txt.style.opacity = 0; }
+        if (st.done && el > 3000 && sc.ready(st)) { st.phase = 'fire'; st.fireAt = now; sc.startFire(st, cx, cy, S); txt.style.opacity = 0; }
       } else {
         const ft = now - st.fireAt;
         sc.fire(st, ft, cx, cy, S);
-        const cover = Math.max(0, Math.min(1, (ft - 650) / 380));   // 最後は光が画面を覆う
+        const cover = Math.max(0, Math.min(1, (ft - (sc.coverStart || 650)) / 380));   // 最後は光が画面を覆う
         ctx.globalCompositeOperation = 'source-over';
         if (cover > 0) { ctx.fillStyle = `rgba(${sc.cover},${cover})`; ctx.fillRect(0, 0, W, H); }
         if (cover >= 1 && !st.coverAt) { st.coverAt = now; if (st.onCover) st.onCover(); }
@@ -1049,7 +1158,7 @@ const Fx = (() => {
       }
       st.raf = requestAnimationFrame(frame);
     };
-    const stop = () => { cancelAnimationFrame(st.raf); run = null; };
+    const stop = () => { cancelAnimationFrame(st.raf); run = null; document.documentElement.classList.remove('fxOn'); };
     st.raf = requestAnimationFrame(frame);
     run = {
       stop,
