@@ -372,7 +372,7 @@ const DL_DAYS = Number('7') || 7;
 function quotaMessage() {
   message('ただいま、スマホでの手続きを一時的に止めています（システムの 1 日の利用上限に達したため）。<br><br>' +
     '<b>撮影はできます。</b>タイトルと背景は、撮影場所で係の人に直接お伝えください。<br><br>' +
-    `<b>写真・PDF の保存は、後日このQRコードからできます。</b>受け取りの期限は、撮影日の翌日を 1 日目として ${DL_DAYS} 日目の 23:59 までです。` +
+    `<b>写真・PDF の保存は、後日このQRコードからできます。</b>` + (info && info.expires ? `受け取りの期限は ${fmt(info.expires)} までです。` : `受け取りの期限は、撮影日の翌日を 1 日目として ${DL_DAYS} 日目の 23:59 までです。`) +
     '<br><br>パスワードを決めていない方は、後日このQRコードを読み取ったときに決められます。', true);
   retryFn = null;
 }
@@ -1253,13 +1253,13 @@ const Fx = (() => {
 
   const SCENES = [CUBE, TRACK, FLAME, ALERT, BOSS];
   let lastPick = -1;
-  try { lastPick = Number(sessionStorage.getItem('pb_fx')) ; } catch (e) {}
-  function pick() {   // 前回と同じものは続けて出さない
+  try { const v = localStorage.getItem('pb_fx'); if (v !== null) lastPick = Number(v); } catch (e) {}
+  function pick() {   // 前回と同じものは続けて出さない（前回の演出はスマホに覚えておくので、日をあけて開いても必ず別の演出になる）
     if (window.__fxForce != null) return SCENES[window.__fxForce];   // 見た目の確認用
     let i;
     do { i = Math.random() * SCENES.length | 0; } while (SCENES.length > 1 && i === lastPick);
     lastPick = i;
-    try { sessionStorage.setItem('pb_fx', String(i)); } catch (e) {}
+    try { localStorage.setItem('pb_fx', String(i)); } catch (e) {}
     return SCENES[i];
   }
 
@@ -1472,6 +1472,7 @@ async function start() {
   loading('読み込み中');
   try { info = await call({ action: 'info' }); }
   catch (e) { return showRetry(start); }
+  Local.purge();
   setKids(!!info.slime);   // スクイーズ作りつきの整理券（info.slime がある）なら、こども用の表示にする
   if (info.number) { $('hNum').textContent = 'No.' + info.number; $('hNum').classList.remove('hide'); }   // 見出しの横に、いつも整理券の番号を出す
   slimeAt = Date.now(); showSlime();
@@ -1696,9 +1697,14 @@ function errText(j) {
   if (j.error === 'locked')
     return `まちがいが続いたため、${fmt(j.until)} まで入力できません。<br>このあと、さらに 5 回まちがえると、この整理券では受け取れなくなります。` + FORGOT;
   if (j.error === 'not_ready') return '写真はまだできていません。少し待ってからお試しください。';
+  if (j.error === 'limited') return LIMITED_TEXT();
   if (j.error === 'need_pin') return 'パスワードがまだ設定されていません。';
   return '受け取れませんでした。もう一度お試しください。';
 }
+// 混み合っていて、受け取りを一時的に制限しているとき（係の操作・撮影の準備を優先するため）
+const LIMITED_TEXT = () => 'ただいま混み合っているため、受け取りを一時的に制限しています。<br>' +
+  (info && info.expires ? `写真は <b>${fmt(info.expires)}</b> まで保存されています。` : '写真は保存されています。') +
+  '時間をおいて（夜など）、もう一度お試しください。';
 // まちがえたあと、入力欄をタップ（または入力しはじめ）したら空にして、1 けた目から入れ直せるようにする
 function clearStale() { const el = $('pin'); if (el.dataset.stale) { el.value = ''; delete el.dataset.stale; } }
 ['focus', 'click', 'beforeinput'].forEach(ev => $('pin').addEventListener(ev, clearStale));
@@ -1713,14 +1719,17 @@ async function login(pin) {
   loading('受け取っています');
   const fx = Fx.start();   // 光のキューブの演出（通信中は集まり、終わったら放たれる）
   try {
-    const j = await call({ action: 'get', pin, kind: 'jpg' }, 20000);   // 写真は大きいので、最大 20 秒
+    // 一度受け取った写真は、このスマホの中に（パスワードで鍵をかけて）しまってある。あれば Google に問い合わせずに表示する
+    const mine = await Local.get('jpg', pin);
+    const j = mine ? { ok: true, number: mine.n, name: mine.file.name } : await call({ action: 'get', pin, kind: 'jpg' }, 20000);   // 写真は大きいので、最大 20 秒
     if (!j.ok) {
       fx.cancel();
       if (j.error === 'blocked') return message(BLOCKED);
       view('vLogin'); $('loginErr').innerHTML = errText(j); $('pin').dataset.stale = '1'; return;
     }
     PIN = pin;
-    files.jpg = b64toFile(j.data, j.name, j.mime);
+    files.jpg = mine ? mine.file : b64toFile(j.data, j.name, j.mime);
+    if (mine) seenOnce(pin); else Local.put('jpg', pin, files.jpg, j.number);
     $('num').textContent = j.number;
     $('pv').src = URL.createObjectURL(files.jpg);
     $('dlJpg').href = $('pv').src; $('dlJpg').download = j.name;
@@ -1839,17 +1848,85 @@ function drawSurvey() {
     }
   };
 }
+// ======================================================== 受け取った写真・PDF を、このスマホの中にしまう
+//   ブラウザの保存場所（IndexedDB）に、パスワードから作った鍵で暗号化（AES-GCM）してしまう。正しいパスワードでないと開けない。
+//   2 回目からはここから表示するので、Google の回数を使わない。見つからない（別のスマホ・別のブラウザ・履歴を消した など）
+//   ときは、これまでどおり Google から受け取る。受け取り期限を過ぎたら消す
+const Local = (() => {
+  const DB = 'pb_gogai', ST = 'files', ITER = 250000;
+  const usable = !!(window.indexedDB && window.crypto && crypto.subtle && window.TextEncoder);
+  let dbp = null;
+  const db = () => dbp || (dbp = new Promise((res, rej) => {
+    const q = indexedDB.open(DB, 1);
+    q.onupgradeneeded = () => q.result.createObjectStore(ST);
+    q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error);
+  }));
+  async function tx(mode, fn) {
+    const d = await db();
+    return new Promise((res, rej) => {
+      const t = d.transaction(ST, mode), r = fn(t.objectStore(ST));
+      t.oncomplete = () => res(r && r.result); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error);
+    });
+  }
+  async function keyOf(pin, salt) {
+    const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(token + ':' + pin), 'PBKDF2', false, ['deriveKey']);
+    return crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: ITER, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  }
+  const expOf = () => { const t = info && info.expires ? Date.parse(info.expires) : NaN; return isNaN(t) ? Date.now() + 40 * 864e5 : t; };
+  async function put(kind, pin, file, n) {
+    if (!usable) return;
+    try {
+      const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+      const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await keyOf(pin, salt), await file.arrayBuffer());
+      await tx('readwrite', s => s.put({ salt, iv, ct, name: file.name, mime: file.type, n: n || null, exp: expOf() }, token + ':' + kind));
+    } catch (e) { /* しまえなくても、受け取りには関係しない */ }
+  }
+  async function get(kind, pin) {   // 開けたら { file, n }。ない・開けない（パスワードがちがう・係がリセットした など）ときは null → Google から受け取る
+    if (!usable) return null;
+    try {
+      const v = await tx('readonly', s => s.get(token + ':' + kind));
+      if (!v) return null;
+      if (v.exp && Date.now() > v.exp) { tx('readwrite', s => s.delete(token + ':' + kind)).catch(() => {}); return null; }
+      const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: v.iv }, await keyOf(pin, v.salt), v.ct);
+      return { file: new File([pt], v.name, { type: v.mime }), n: v.n };
+    } catch (e) { return null; }
+  }
+  async function purge() {   // 受け取り期限を過ぎたものを消す（ほかの整理券の分も）
+    if (!usable) return;
+    try {
+      const d = await db();
+      const t = d.transaction(ST, 'readwrite'), s = t.objectStore(ST), q = s.openCursor();
+      q.onsuccess = () => { const c = q.result; if (!c) return; if (c.value && c.value.exp && Date.now() > c.value.exp) c.delete(); c.continue(); };
+    } catch (e) {}
+  }
+  return { put, get, purge };
+})();
+// スマホの中の写真を見たことを、1 日 1 回だけ記録する（見返した回数の集計用。混んでいるときは記録しない）
+function seenOnce(pin) {
+  try {
+    const day = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10), k = 'pb_seen_' + token;
+    if (localStorage.getItem(k) === day) return;
+    localStorage.setItem(k, day);
+  } catch (e) { return; }
+  call({ action: 'seen', pin }, 15000).catch(() => {});
+}
 let pdfBusy = false;
 async function loadPdf() {
   if (pdfBusy) return;
   pdfBusy = true; $('savePdf').disabled = true; $('savePdf').textContent = 'PDFを準備中…';
   try {
-    const j = await call({ action: 'get', pin: PIN, kind: 'pdf' }, 20000);
+    const mine = await Local.get('pdf', PIN);
+    const j = mine ? { ok: true, name: mine.file.name } : await call({ action: 'get', pin: PIN, kind: 'pdf' }, 20000);
     if (!j.ok) throw new Error(j.error);
-    files.pdf = b64toFile(j.data, j.name, j.mime);
+    files.pdf = mine ? mine.file : b64toFile(j.data, j.name, j.mime);
+    if (!mine) Local.put('pdf', PIN, files.pdf, j.number);
     $('dlPdf').href = URL.createObjectURL(files.pdf); $('dlPdf').download = j.name;
     $('savePdf').textContent = 'PDFとして保存';
-  } catch (e) { $('savePdf').textContent = 'PDFを読み込めませんでした（押すと、もう一度読み込みます）'; }
+  } catch (e) {
+    $('savePdf').textContent = e.message === 'limited'
+      ? 'PDFは混み合っているため、あとで受け取れます（時間をおいて押してください）'
+      : 'PDFを読み込めませんでした（押すと、もう一度読み込みます）';
+  }
   finally { pdfBusy = false; $('savePdf').disabled = false; }
 }
 
