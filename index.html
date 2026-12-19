@@ -33,8 +33,8 @@
   #loading { text-align:center; padding:24px 0 24px; }
   /* 読み込み中：散らばった六角形（水色の塗り・細い線）。線の上を、先が光る流れ星のような光が、残像を引きながら走る */
   /* 受け取るときの演出：光のキューブが集まって、こちらへ放たれる */
-  #fx { position:fixed; left:0; top:0; width:100vw; height:100vh; height:100lvh; z-index:50; background:#000; opacity:0; transition:opacity .3s; pointer-events:none; overflow:hidden; }
-  html.fxOn, html.fxOn body { overflow:hidden; overscroll-behavior:none; background:#000; }   /* 演出中は下のページが動かないようにする */
+  #fx { position:fixed; left:0; top:0; width:100vw; height:100vh; height:100lvh; z-index:50; background:#fff; opacity:0; transition:opacity .3s; pointer-events:none; overflow:hidden; }
+  html.fxOn, html.fxOn body { overflow:hidden; overscroll-behavior:none; background:#fff; }   /* 演出中は下のページが動かないようにする。画面の上下のはしは白（スマホの上下の帯の色が黒のまま残らないように） */
   html.fxOn body > *:not(#fx) { visibility:hidden; }   /* 演出中は、後ろのページ（通信中の小さな演出など）を隠す。画面の下のはしなどから透けて見えないように */
   #fx.on { opacity:1; pointer-events:auto; }
   #fx canvas { position:absolute; inset:0; width:100%; height:100%; }
@@ -90,12 +90,12 @@
   .slime .sn { font-size:22px; font-weight:900; margin:2px 0; }
   .slime.now .sn { color:#c23a6b; }
   .slime .st { font-size:12px; color:var(--muted); margin-top:4px; }
-  .slime button { width:auto; font-size:14px; font-weight:normal; padding:6px 14px; margin-top:8px; background:#fff; color:#c23a6b; border-color:#e88fb0; }
+  .slime button { width:auto; font-size:14px; font-weight:normal; padding:6px 14px; margin-top:8px; background:#fff; color:#c23a6b; border-color:#e45c8c; }
   /* ===== 見た目（大人用・こども用とも）：整理券と同じ丸い太めの文字。色はポスター・横断幕・整理券と同じ（記念号外フォト＝緑、スクイーズ作り＝ピンク）。こども用（body.kids）はふりがなボタンが付く ===== */
-  body.pop { --blue:#1a8a41; font-family:"M PLUS Rounded 1c","Hiragino Maru Gothic ProN","Hiragino Sans","Yu Gothic",sans-serif; }
-  body.pop main { border-top:6px solid #1a8a41; }
+  body.pop { --blue:#1e7f3c; font-family:"M PLUS Rounded 1c","Hiragino Maru Gothic ProN","Hiragino Sans","Yu Gothic",sans-serif; }
+  body.pop main { border-top:6px solid #1e7f3c; }
   body.kids main { border-top-color:#e45c8c; }   /* ピンクはスクイーズ作り（こども用）だけ */
-  body.pop h1 { color:#1a8a41; font-size:24px; font-weight:800; }
+  body.pop h1 { color:#1e7f3c; font-size:24px; font-weight:800; }
   body.pop p, body.pop .opt small { line-height:1.9; }
   body.kids ruby { ruby-align:center; }
   body.kids ruby rt { font-size:.48em; font-weight:bold; letter-spacing:-.04em; }
@@ -108,7 +108,7 @@
   body.kids:not(.furi) ruby rt { display:none; }   /* ふりがなは、ボタンで出したときだけ */
   #furiBtn { display:none; }
   body.kids #furiBtn { display:block; width:auto; margin:0 0 12px auto; padding:10px 18px; font-size:16px; font-weight:800; border-radius:999px; border:3px solid #e45c8c; background:#ffeef4; color:#c23a6b; box-shadow:0 2px 0 #e45c8c; }
-  body.kids.furi #furiBtn { background:#e45c8c; color:#fff; }
+  body.kids.furi #furiBtn { background:#c23a6b; color:#fff; }   /* 白い文字が読みやすい濃さのピンク */
   body.pop #loadText, body.pop .muted { color:#555; }
   /* ===== アンケート（任意） ===== */
   .hNum { display:inline-block; margin-left:10px; padding:1px 10px; border-radius:999px; background:var(--blue); color:#fff; font-size:.72em; vertical-align:middle; letter-spacing:.02em; }
@@ -1295,16 +1295,17 @@ const Fx = (() => {
       }
       st.raf = requestAnimationFrame(frame);
     };
-    const stop = () => { cancelAnimationFrame(st.raf); run = null; document.documentElement.classList.remove('fxOn'); };
+    const stop = () => { cancelAnimationFrame(st.raf); st.gone = true; if (run === api) run = null; document.documentElement.classList.remove('fxOn'); };
     st.raf = requestAnimationFrame(frame);
-    run = {
+    const api = run = {
       stop,
       finish: () => new Promise(res => {
         if (reduce) { res(); return; }
         st.done = true; st.onCover = res;
         if (st.coverAt) res();
       }),
-      reveal: () => { setTimeout(() => { st.out = true; }, 120); if (reduce) { box.classList.remove('on'); stop(); } },
+      reveal: () => { setTimeout(() => { st.out = true; }, 120); if (reduce) { box.classList.remove('on'); stop(); }
+        setTimeout(() => { if (st.out && !st.gone) { box.classList.remove('on'); stop(); } }, 1500); },   // 画面が裏に回って描画が止まっていても、演出を必ず閉じる
       cancel: () => { box.classList.remove('on'); stop(); }
     };
     return run;
