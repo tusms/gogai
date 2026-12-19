@@ -716,7 +716,7 @@ const Fx = (() => {
   };
   const FLAME = {
     label: '作成中', glowColor: '#ff8a2a', coverStart: 980,   // 龍と斬撃が画面の外へ出きってから、光が画面を覆う
-    N: 14, STEP: 260, ACC: 0.86,   // 灯火の組の数、最初の間かく（ミリ秒）、奥へ行くほど間かくを縮める割合（だんだん速く奥へ走る）
+    N: 14, STEP: 400, ACC: 0.9,    // 灯火の組の数、最初の間かく（ミリ秒）、奥へ行くほど間かくを縮める割合（だんだん速く奥へ走る）。14 組すべてがともるまで約 3 秒
     bg: a => radialBg([[0, 'rgba(62,12,6,A)'], [0.55, 'rgba(30,5,4,A)'], [1, 'rgba(8,1,2,A)']], a),
     init: st => { st.fl = []; st.lit = 0; st.slash = []; st.lamps = null; st.dh = []; st.dp = []; st.tongue = []; },
     ready: st => st.lit >= FLAME.N,
